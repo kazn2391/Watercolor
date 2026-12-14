@@ -72,10 +72,36 @@ export async function GET(req: Request) {
   // Kullanilan kaydi sil
   await db.from('etsy_oauth_pending').delete().eq('state', state);
 
+  // -------------------------------------------------------------------------
+  // Etsy'nin GERCEKTE verdigi yetkiler. Istenenin alt kumesi olabilir, o yuzden
+  // ekranda gosteriyoruz. transactions_r burada yoksa sorun Etsy tarafinda.
+  // -------------------------------------------------------------------------
+  const verilenScope = String(tokenData.scope || '(Etsy scope alani dondurmedi)');
+  const transactionsVarMi = verilenScope.indexOf('transactions_r') !== -1;
+
+  // Token parmak izi - analyze?tanila=1 ciktisiyla karsilastirmak icin
+  const tokenStr = String(tokenData.access_token);
+  const nokta = tokenStr.indexOf('.');
+  const parmakIzi = tokenStr.slice(0, nokta + 7) + '...';
+
+  const durumRengi = transactionsVarMi ? '#2e7d32' : '#c62828';
+  const durumYazi = transactionsVarMi
+    ? 'transactions_r VERILDI - satis verisi artik okunabilir'
+    : 'transactions_r VERILMEDI - Etsy bu yetkiyi vermedi, uygulama ayarlarina bak';
+
   return new NextResponse(
-    '<html><body style="font-family:sans-serif;text-align:center;padding:60px">' +
-    '<h1>' + shopName + ' baglandi!</h1>' +
-    '<p>Yetkilendirme basarili. Bu sekmeyi kapatabilirsin.</p>' +
+    '<html><head><meta charset="utf-8"></head>' +
+    '<body style="font-family:sans-serif;text-align:center;padding:50px;background:#fdf8f3;color:#3b2f2a">' +
+    '<h1 style="margin-bottom:8px">' + shopName + ' baglandi!</h1>' +
+    '<p style="color:#7a6a60">Yetkilendirme basarili.</p>' +
+    '<div style="max-width:620px;margin:30px auto;text-align:left;background:#fff;border:1px solid #e6dcd2;border-radius:10px;padding:20px">' +
+    '<p style="margin:0 0 6px"><b>Token parmak izi</b></p>' +
+    '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;margin-bottom:18px">' + parmakIzi + '</code>' +
+    '<p style="margin:0 0 6px"><b>Etsy&#39;nin verdigi yetkiler</b></p>' +
+    '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;word-break:break-word;margin-bottom:18px">' + verilenScope + '</code>' +
+    '<p style="margin:0;padding:12px;border-radius:6px;color:#fff;background:' + durumRengi + '">' + durumYazi + '</p>' +
+    '</div>' +
+    '<p style="color:#7a6a60;font-size:14px">Bu sekmeyi kapatabilirsin.</p>' +
     '</body></html>',
     { headers: { 'Content-Type': 'text/html' } }
   );
