@@ -74,7 +74,8 @@ export async function GET(req: Request) {
   // token hic kaydedilmiyordu. Hata da kontrol edilmedigi icin ekranda
   // "basarili" yaziyordu. Artik hata yutulmuyor, ekrana basiliyor.
   // -------------------------------------------------------------------------
-  const { data: guncellenen, error: guncelleHatasi } = await db
+  // 1. deneme: updated_at dahil
+  let { data: guncellenen, error: guncelleHatasi } = await db
     .from('etsy_oauth')
     .update({
       access_token: tokenData.access_token,
@@ -84,6 +85,26 @@ export async function GET(req: Request) {
     })
     .eq('id', rowId)
     .select();
+
+  let kullanilanYol = 'tam (updated_at dahil)';
+
+  // 2. deneme: bir kolon eksikse sadece zorunlu uclusuyle tekrar dene
+  if (guncelleHatasi) {
+    const ikinci = await db
+      .from('etsy_oauth')
+      .update({
+        access_token: tokenData.access_token,
+        refresh_token: tokenData.refresh_token,
+        expires_at: expiresAt,
+      })
+      .eq('id', rowId)
+      .select();
+    if (!ikinci.error) {
+      guncellenen = ikinci.data;
+      guncelleHatasi = null;
+      kullanilanYol = 'yedek (sadece token alanlari)';
+    }
+  }
 
   if (guncelleHatasi) {
     return new NextResponse(
@@ -136,7 +157,7 @@ export async function GET(req: Request) {
     '<html><head><meta charset="utf-8"></head>' +
     '<body style="font-family:sans-serif;text-align:center;padding:50px;background:#fdf8f3;color:#3b2f2a">' +
     '<h1 style="margin-bottom:8px">' + shopName + ' baglandi!</h1>' +
-    '<p style="color:#7a6a60">Token veritabanina yazildi (' + yazilanSatir + ' satir).</p>' +
+    '<p style="color:#7a6a60">Token veritabanina yazildi (' + yazilanSatir + ' satir, ' + kullanilanYol + ').</p>' +
     '<div style="max-width:620px;margin:30px auto;text-align:left;background:#fff;border:1px solid #e6dcd2;border-radius:10px;padding:20px">' +
     '<p style="margin:0 0 6px"><b>Token parmak izi</b></p>' +
     '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;margin-bottom:18px">' + kacis(parmakIzi) + '</code>' +
