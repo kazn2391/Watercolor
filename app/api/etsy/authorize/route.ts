@@ -42,7 +42,10 @@ export async function GET(req: Request) {
   // listings_r/listings_w: draft olusturma ve listing okuma (mevcut, korunuyor)
   // shops_r/shops_w: shop endpointleri - senkron icin gerekli
   // email_r: /users/me teshis cagrisi icin
-  const scope = 'listings_r listings_w shops_r shops_w email_r';
+  // transactions_r: siparis/receipt okuma - analiz route'u icin gerekli (Aralik 2026 eklendi)
+  //   Not: Token'a sonradan yetki eklenemiyor. Bu satir degisince her iki shop
+  //   icin de yeniden yetkilendirme yapilmasi sart, yoksa receipts 403 doner.
+  const scope = 'listings_r listings_w shops_r shops_w email_r transactions_r';
 
   const apiKey = process.env.ETSY_API_KEY || '';
 
