@@ -41,6 +41,13 @@ const PROP_SUBJECT = 400394338806;
 const CRAFT_VALUES = [538, 541, 562, 584];
 const CRAFT_NAMES = ['Card making & stationery', 'Collage', "Kids' crafts", 'Scrapbooking'];
 
+// Es zamanlilik ayarlari
+// PNG agirlikli olarak AG BEKLEME (FAPIhub), upscale ise CPU + BELLEK isi.
+// Ikisi artik paralel kostugu icin upscale'i biraz kistik.
+const CONC_DOWNLOAD = 8;
+const CONC_PNG = 6;
+const CONC_UPSCALE = 4;
+
 const SUBJECT_MAP: Record<string, number> = {
   'abstract and geometric': 2817, animal: 2558, 'anime and cartoon': 2559,
   'architecture and cityscape': 3641, 'beach and tropical': 406, 'comics and manga': 2562,
@@ -295,6 +302,11 @@ export async function POST(req: Request) {
     }
     log('[' + elapsed() + '] ' + folder.imageCount + ' resim, PNG: ' + folder.hasPng + ', JPG: ' + folder.hasJpg + ', PDF: ' + folder.hasPdf + ', PNG subfolder: ' + folder.hasPngSubfolder);
 
+    // Sure tahmini uyarisi - limite yaklasiyorsa kullanici bilsin
+    if ((generatePng || upscaleImages) && folder.imageCount > 34) {
+      log('UYARI: ' + folder.imageCount + ' resim cok fazla. 34 ustu sure limitini asabilir, klasoru bolmeyi dusun.');
+    }
+
     const top10 = folder.images.slice(0, 10);
 
     const analyzeBatch = await processBatch(
@@ -357,7 +369,7 @@ export async function POST(req: Request) {
       log('[' + elapsed() + '] ' + remainingIndices.length + ' resim paralel indiriliyor');
       const downloadBatch = await processBatch(
         remainingIndices,
-        8,
+        CONC_DOWNLOAD,
         async (idx) => {
           const buf = await downloadDriveFile(imagesToDownload[idx].id);
           allImageBuffers[idx] = buf;
@@ -371,38 +383,26 @@ export async function POST(req: Request) {
     const downloadedCount = allImageBuffers.filter((b) => b !== null).length;
     log('[' + elapsed() + '] Toplam ' + downloadedCount + ' resim hazir');
 
-    // ===== SEO + PNG PARALEL =====
-    const optimisticPngSubfolder = folder.hasPngSubfolder || generatePng;
+    const validBuffers: { buf: Buffer; idx: number }[] = [];
+    for (let i = 0; i < allImageBuffers.length; i++) {
+      if (allImageBuffers[i]) validBuffers.push({ buf: allImageBuffers[i], idx: i });
+    }
 
-    const seoPromise = generateEtsySeo({
-      imageDescriptions: descs,
-      fileCount: folder.imageCount,
-      hasPdf: folder.hasPdf,
-      hasPng: folder.hasPng,
-      hasJpg: folder.hasJpg,
-      hasPngSubfolder: optimisticPngSubfolder,
-      folderNumber,
-      productType,
-    });
+    // ===== PNG: hemen basla, SEO ve upscale ile paralel kosacak =====
+    const optimisticPngSubfolder = folder.hasPngSubfolder || generatePng;
 
     const pngPromise = (async (): Promise<boolean> => {
       if (!generatePng) return false;
-      log('[' + elapsed() + '] PNG uretimi baslatildi (SEO ile paralel)');
+      log('[' + elapsed() + '] PNG uretimi baslatildi');
       try {
         const parentFolderId = folder.folderId;
         if (!parentFolderId) throw new Error('Folder ID yok');
 
         const pngFolderId = await oauthCreateOrGetSubfolder(parentFolderId, 'Png');
-        log('[' + elapsed() + '] Png alt klasoru hazir');
-
-        const validBuffers: { buf: Buffer; idx: number }[] = [];
-        for (let i = 0; i < allImageBuffers.length; i++) {
-          if (allImageBuffers[i]) validBuffers.push({ buf: allImageBuffers[i], idx: i });
-        }
 
         const pngBatch = await processBatch(
           validBuffers,
-          5,
+          CONC_PNG,
           async (item) => {
             const pngBuf = await removeBackground(item.buf);
             const pngBaseName = buildBaseNameFromTitle('placeholder');
@@ -420,36 +420,34 @@ export async function POST(req: Request) {
       }
     })();
 
-    const [seo, pngGenerated] = await Promise.all([seoPromise, pngPromise]);
+    // ===== SEO: PNG ile paralel. Upscale dosya adi icin bunu bekliyor. =====
+    const seo = await generateEtsySeo({
+      imageDescriptions: descs,
+      fileCount: folder.imageCount,
+      hasPdf: folder.hasPdf,
+      hasPng: folder.hasPng,
+      hasJpg: folder.hasJpg,
+      hasPngSubfolder: optimisticPngSubfolder,
+      folderNumber,
+      productType,
+    });
     log('[' + elapsed() + '] SEO uretildi: ' + seo.title.slice(0, 55));
 
-    if (generatePng && !pngGenerated) {
-      log('UYARI: PNG uretilemedi ama SEO PNG icerebilir - listing metnini kontrol et');
-    }
-
-    const finalHasPngSubfolder = folder.hasPngSubfolder || pngGenerated;
-
+    // ===== UPSCALE: SEO gelir gelmez basla, PNG hala arka planda kosuyor =====
+    const baseName = buildBaseNameFromTitle(seo.title);
     const upscaledBuffers: Buffer[] = new Array(allImageBuffers.length).fill(null);
-    let upscaleApplied = false;
 
-    if (upscaleImages) {
-      log('[' + elapsed() + '] Upscale baslatildi (paralel, 4032x4032)');
+    const upscalePromise = (async (): Promise<boolean> => {
+      if (!upscaleImages) return false;
+      log('[' + elapsed() + '] Upscale baslatildi (PNG ile PARALEL, 4032x4032, base: ' + baseName + ')');
       try {
         const parentFolderId = folder.folderId;
         if (!parentFolderId) throw new Error('Folder ID yok');
 
-        const baseName = buildBaseNameFromTitle(seo.title);
-        log('[' + elapsed() + '] Yeni isim base: ' + baseName);
-
-        const validBuffers: { buf: Buffer; idx: number }[] = [];
-        for (let i = 0; i < allImageBuffers.length; i++) {
-          if (allImageBuffers[i]) validBuffers.push({ buf: allImageBuffers[i], idx: i });
-        }
-
         const upscaleErrors: string[] = [];
         const upscaleBatch = await processBatch(
           validBuffers,
-          5,
+          CONC_UPSCALE,
           async (item) => {
             try {
               const bigBuf = await upscaleToJpeg(item.buf);
@@ -473,31 +471,47 @@ export async function POST(req: Request) {
           log('  - ... ve ' + (upscaleErrors.length - 3) + ' hata daha');
         }
 
-        if (upOk === validBuffers.length) {
-          try {
-            const lowQualityFolderId = await serviceCreateOrGetSubfolder(parentFolderId, 'Low Quality');
-            log('[' + elapsed() + '] Low Quality alt klasoru hazir');
-
-            const moveBatch = await processBatch(
-              folder.images,
-              8,
-              async (img) => {
-                await serviceMoveFile(img.id, parentFolderId, lowQualityFolderId);
-                return true;
-              }
-            );
-            const mvOk = moveBatch.results.filter((r) => r === true).length;
-            log('[' + elapsed() + '] Eski dosyalar tasindi: ' + mvOk + ' basarili, ' + moveBatch.errors + ' hatali');
-            upscaleApplied = true;
-          } catch (lqErr: any) {
-            log('Low Quality klasor HATASI: ' + (lqErr.message || 'bilinmeyen'));
-            upscaleApplied = true;
-          }
-        } else {
-          log('UYARI: Upscale tam basarili degil, eski dosyalar tasinmadi');
+        if (upOk !== validBuffers.length) {
+          log('UYARI: Upscale tam basarili degil, eski dosyalar tasinmayacak');
+          return false;
         }
+        return true;
       } catch (upErr: any) {
         log('Upscale HATASI: ' + (upErr.message || 'bilinmeyen'));
+        return false;
+      }
+    })();
+
+    // Ikisini birlikte bekle - burasi asil hiz kazanci
+    const [pngGenerated, upscaleOk] = await Promise.all([pngPromise, upscalePromise]);
+
+    const finalHasPngSubfolder = folder.hasPngSubfolder || pngGenerated;
+
+    if (generatePng && !pngGenerated) {
+      log('UYARI: PNG uretilemedi ama SEO PNG icerebilir - listing metnini kontrol et');
+    }
+
+    // Eski dosyalari tasima: upscale tam basariliysa
+    let upscaleApplied = false;
+    if (upscaleImages && upscaleOk) {
+      upscaleApplied = true;
+      try {
+        const parentFolderId = folder.folderId;
+        if (parentFolderId) {
+          const lowQualityFolderId = await serviceCreateOrGetSubfolder(parentFolderId, 'Low Quality');
+          const moveBatch = await processBatch(
+            folder.images,
+            CONC_DOWNLOAD,
+            async (img) => {
+              await serviceMoveFile(img.id, parentFolderId, lowQualityFolderId);
+              return true;
+            }
+          );
+          const mvOk = moveBatch.results.filter((r) => r === true).length;
+          log('[' + elapsed() + '] Eski dosyalar tasindi: ' + mvOk + ' basarili, ' + moveBatch.errors + ' hatali');
+        }
+      } catch (lqErr: any) {
+        log('Low Quality klasor HATASI: ' + (lqErr.message || 'bilinmeyen'));
       }
     }
 
@@ -563,7 +577,7 @@ export async function POST(req: Request) {
     await Promise.all(propertyUpdates);
     log('[' + elapsed() + '] Tum property update tamamlandi');
 
-    // ===== ETSY RESIM UPLOAD - SIRALI =====
+    // ===== ETSY RESIM UPLOAD - SIRALI (Etsy listing'i kilitler) =====
     log('[' + elapsed() + '] Etsy resim upload basliyor sirali (' + top10.length + ' resim)');
 
     let etsyImgSuccess = 0;
