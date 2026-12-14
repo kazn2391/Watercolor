@@ -109,6 +109,7 @@ export async function GET(req: NextRequest) {
   const probeMode = searchParams.get('probe') === '1';
   const oluMode = searchParams.get('olu') === '1';
   const tanilaMode = searchParams.get('tanila') === '1';
+  const tamMode = searchParams.get('tam') === '1';
   const listingState = searchParams.get('state') || 'active';
 
   const shopId = getEtsyShopId(shopKey);
@@ -224,6 +225,55 @@ export async function GET(req: NextRequest) {
         mod: 'probe',
         not: 'Bu mod sadece API hangi alanlari donduruyor onu gosterir. Analiz yapmaz.',
         ...probe,
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // TAM DOKUM MODU - butun ilanlarin ham verisi
+    // Satis CSV'si ile disarida birlestirmek icin. Kisa anahtar isimleri
+    // kullaniliyor ki JSON kucuk kalsin (1900 ilan).
+    //   i = listing_id, b = baslik, g = goruntulenme, f = favori,
+    //   t = acilis tarihi (YYYY-AA-GG), d = durum
+    // -----------------------------------------------------------------------
+    if (tamMode) {
+      const dokum = await withEtsyTokenRetry(shopKey, async (token: string) => {
+        const cikti: any[] = [];
+        let offset = 0;
+        let sayfa = 0;
+        let etsyToplam = 0;
+
+        while (sayfa < 40) {
+          const page = await fetchListingPage(shopId, token, offset, listingState);
+          const satirlar = page.results || [];
+          etsyToplam = page.count || 0;
+
+          for (const r of satirlar) {
+            cikti.push({
+              i: r.listing_id,
+              b: String(r.title || '').slice(0, 80),
+              g: typeof r.views === 'number' ? r.views : null,
+              f: typeof r.num_favorers === 'number' ? r.num_favorers : null,
+              t: fmtDate(r.original_creation_timestamp || r.created_timestamp || 0),
+              d: r.state || '?',
+            });
+          }
+
+          if (satirlar.length < 100) break;
+          offset += 100;
+          sayfa++;
+        }
+
+        return { cikti, etsyToplam };
+      });
+
+      return NextResponse.json({
+        mod: 'tam_dokum',
+        shop: shopKey,
+        durum: listingState,
+        cekilen: dokum.cikti.length,
+        etsy_diyor_ki: dokum.etsyToplam,
+        anahtarlar: 'i=listing_id, b=baslik, g=goruntulenme, f=favori, t=acilis, d=durum',
+        ilanlar: dokum.cikti,
       });
     }
 
