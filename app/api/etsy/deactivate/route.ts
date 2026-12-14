@@ -3,6 +3,9 @@ import { getEtsyApiKeyHeader, getEtsyShopId, withEtsyTokenRetry } from '@/lib/et
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
+// Supabase token okumasinin onbellege takilmamasi icin
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 
 const ETSY_API = 'https://api.etsy.com/v3/application';
 
