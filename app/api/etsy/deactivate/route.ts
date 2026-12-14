@@ -119,6 +119,7 @@ export async function GET(req: NextRequest) {
   const shopKey = 'shop' + (searchParams.get('shop') || '1');
   const shopId = getEtsyShopId(shopKey);
 
+  try {
   let liste: number[];
   if (listeAdi === 'satmayan') liste = HIC_SATMAYAN;
   else if (listeAdi === 'birthday') liste = BIRTHDAY_A;
@@ -139,9 +140,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ hata: 'bu id listede yok, guvenlik icin reddedildi', id }, { status: 400 });
     }
     const yeniDurum = onay === 'AC' ? 'active' : 'inactive';
-    const sonuc = await withEtsyTokenRetry(shopKey, async (token: string) =>
-      durumDegistir(shopId, token, id, yeniDurum)
-    );
+    let sonuc;
+    try {
+      sonuc = await withEtsyTokenRetry(shopKey, async (token: string) =>
+        durumDegistir(shopId, token, id, yeniDurum)
+      );
+    } catch (e: any) {
+      return NextResponse.json({
+        mod: 'tek_deneme',
+        listing_id: id,
+        denenen_durum: yeniDurum,
+        ok: false,
+        hata: String(e && e.message ? e.message : e).slice(0, 500),
+        not: 'Istek Etsy\'ye gonderilirken patladi. Yukaridaki hatayi gonder.',
+      }, { status: 200 });
+    }
     return NextResponse.json({
       mod: 'tek_deneme',
       listing_id: id,
@@ -213,5 +226,14 @@ export async function GET(req: NextRequest) {
       ? '?key=CRON_SECRET&liste=' + listeAdi + '&onay=' + onay + '&adet=' + adet + '&baslangic=' + sonrakiBaslangic
       : null,
   });
+
+  } catch (e: any) {
+    // Cıplak 500 yerine gercek hatayi goster
+    return NextResponse.json({
+      mod: 'HATA',
+      hata: String(e && e.message ? e.message : e).slice(0, 600),
+      not: 'Hicbir toplu islem tamamlanmadi sayilmaz - basarili olanlar Etsy tarafinda kalmis olabilir. Kuru calisma ile durumu kontrol et.',
+    }, { status: 200 });
+  }
 }
 
