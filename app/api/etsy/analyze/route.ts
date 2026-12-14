@@ -108,12 +108,73 @@ export async function GET(req: NextRequest) {
   const days = parseInt(searchParams.get('days') || '90', 10);
   const probeMode = searchParams.get('probe') === '1';
   const oluMode = searchParams.get('olu') === '1';
+  const tanilaMode = searchParams.get('tanila') === '1';
   const listingState = searchParams.get('state') || 'active';
 
   const shopId = getEtsyShopId(shopKey);
   const minCreated = epochNow() - days * 86400;
 
   try {
+    // -----------------------------------------------------------------------
+    // TANILA MODU - hangi token kullaniliyor, yetkisi var mi
+    // Yetkilendirme oncesi ve sonrasi calistirip token_parmak_izi degerini
+    // karsilastir. Ayni kaliyorsa yeni token kaydedilmemis demektir.
+    // -----------------------------------------------------------------------
+    if (tanilaMode) {
+      const tanila = await withEtsyTokenRetry(shopKey, async (token: string) => {
+        const tokenStr = String(token || '');
+        // Etsy token formati: <kullanici_id>.<rastgele>. Sadece basini gosteriyoruz,
+        // tamamini asla loglamiyoruz.
+        const nokta = tokenStr.indexOf('.');
+        const kullaniciId = nokta > 0 ? tokenStr.slice(0, nokta) : '?';
+        const parmakIzi = tokenStr.slice(0, nokta + 7) + '...';
+
+        // 1) Token calisiyor mu
+        const meRes = await fetch(ETSY_API + '/users/me', {
+          headers: {
+            Authorization: 'Bearer ' + tokenStr,
+            'x-api-key': getEtsyApiKeyHeader(),
+          },
+        });
+        const meText = await meRes.text();
+
+        // 2) Receipts yetkisi var mi
+        const recRes = await fetch(
+          ETSY_API + '/shops/' + shopId + '/receipts?limit=1',
+          {
+            headers: {
+              Authorization: 'Bearer ' + tokenStr,
+              'x-api-key': getEtsyApiKeyHeader(),
+            },
+          }
+        );
+        const recText = await recRes.text();
+
+        return {
+          shop: shopKey,
+          kullanici_id: kullaniciId,
+          token_parmak_izi: parmakIzi,
+          token_uzunluk: tokenStr.length,
+          users_me_durum: meRes.status,
+          users_me_cevap: meText.slice(0, 200),
+          receipts_durum: recRes.status,
+          receipts_cevap: recText.slice(0, 300),
+          yetki_var_mi: recRes.ok,
+        };
+      });
+
+      return NextResponse.json({
+        mod: 'tanila',
+        nasil_okunur: [
+          'yetki_var_mi true ise is tamam, analizi calistir.',
+          'receipts_durum 403 ve token_parmak_izi yetkilendirme oncesiyle AYNI ise: yeni token kaydedilmemis, callback calismamis.',
+          'token_parmak_izi DEGISTI ama hala 403 ise: Etsy transactions_r yetkisini vermiyor, sorun Etsy uygulama ayarlarinda.',
+          'users_me_durum 401 ise token komple olmus, yeniden yetkilendir.',
+        ],
+        ...tanila,
+      });
+    }
+
     // -----------------------------------------------------------------------
     // PROBE MODU - API gercekte hangi alanlari donuyor, once onu gorelim
     // -----------------------------------------------------------------------
