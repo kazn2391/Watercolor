@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEtsyApiKeyHeader, getEtsyShopId, withEtsyTokenRetry } from '@/lib/etsy-auth';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
+// Next.js fetch onbellegini tamamen kapat. Supabase okumalari da fetch ile
+// yapildigi icin onbellege takilip ESKI token'i dondurebiliyordu.
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 
 const ETSY_API = 'https://api.etsy.com/v3/application';
 
@@ -151,7 +156,36 @@ export async function GET(req: NextRequest) {
         );
         const recText = await recRes.text();
 
+        // Veritabaninin GERCEKTE ne tuttugu - etsy-auth'u atlayarak dogrudan oku
+        let dbBasi = '?';
+        let dbExpires: any = null;
+        let dbUpdated: any = null;
+        let dbHata: string | null = null;
+        try {
+          const rowId = shopKey === 'shop2' ? 2 : 1;
+          const { data: dbSatir, error: dbErr } = await supabaseAdmin()
+            .from('etsy_oauth')
+            .select('access_token, expires_at, updated_at')
+            .eq('id', rowId)
+            .single();
+          if (dbErr) dbHata = JSON.stringify(dbErr).slice(0, 200);
+          if (dbSatir) {
+            const t = String(dbSatir.access_token || '');
+            const n = t.indexOf('.');
+            dbBasi = t.slice(0, n + 7) + '...';
+            dbExpires = dbSatir.expires_at;
+            dbUpdated = dbSatir.updated_at;
+          }
+        } catch (e: any) {
+          dbHata = String(e.message || e).slice(0, 200);
+        }
+
         return {
+          veritabaninda_duran: dbBasi,
+          veritabani_expires_at: dbExpires,
+          veritabani_updated_at: dbUpdated,
+          veritabani_hata: dbHata,
+          kodun_kullandigi_ayni_mi: dbBasi === parmakIzi,
           shop: shopKey,
           kullanici_id: kullaniciId,
           token_parmak_izi: parmakIzi,
