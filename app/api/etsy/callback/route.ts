@@ -5,6 +5,13 @@ export const dynamic = 'force-dynamic';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.watercolorclipart.org';
 
+function kacis(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get('code');
@@ -60,21 +67,57 @@ export async function GET(req: Request) {
 
   const expiresAt = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000).toISOString();
 
-  await db.from('etsy_oauth').update({
-    access_token: tokenData.access_token,
-    refresh_token: tokenData.refresh_token,
-    expires_at: expiresAt,
-    code_verifier: null,
-    oauth_state: null,
-    updated_at: new Date().toISOString(),
-  }).eq('id', rowId);
+  // -------------------------------------------------------------------------
+  // ONEMLI: Sadece kesin var olan kolonlar yaziliyor.
+  // Eski kod burada code_verifier ve oauth_state'i de null yapiyordu. O kolonlar
+  // etsy_oauth tablosunda yoksa Supabase update'in TAMAMINI reddediyor ve
+  // token hic kaydedilmiyordu. Hata da kontrol edilmedigi icin ekranda
+  // "basarili" yaziyordu. Artik hata yutulmuyor, ekrana basiliyor.
+  // -------------------------------------------------------------------------
+  const { data: guncellenen, error: guncelleHatasi } = await db
+    .from('etsy_oauth')
+    .update({
+      access_token: tokenData.access_token,
+      refresh_token: tokenData.refresh_token,
+      expires_at: expiresAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', rowId)
+    .select();
 
-  // Kullanilan kaydi sil
+  if (guncelleHatasi) {
+    return new NextResponse(
+      '<html><head><meta charset="utf-8"></head>' +
+      '<body style="font-family:sans-serif;padding:40px;background:#fff5f5;color:#3b2f2a">' +
+      '<h1 style="color:#c62828">Token KAYDEDILEMEDI</h1>' +
+      '<p>Etsy token verdi ama veritabanina yazilamadi. Eski token kullanilmaya devam edecek.</p>' +
+      '<pre style="background:#fff;border:1px solid #e6c9c9;padding:14px;border-radius:8px;white-space:pre-wrap">' +
+      kacis(JSON.stringify(guncelleHatasi, null, 2)) +
+      '</pre>' +
+      '<p>Bu hatayi oldugu gibi gonder.</p>' +
+      '</body></html>',
+      { status: 500, headers: { 'Content-Type': 'text/html' } }
+    );
+  }
+
+  const yazilanSatir = Array.isArray(guncellenen) ? guncellenen.length : 0;
+  if (yazilanSatir === 0) {
+    return new NextResponse(
+      '<html><head><meta charset="utf-8"></head>' +
+      '<body style="font-family:sans-serif;padding:40px;background:#fff5f5;color:#3b2f2a">' +
+      '<h1 style="color:#c62828">Hicbir satir guncellenmedi</h1>' +
+      '<p>etsy_oauth tablosunda id=' + rowId + ' olan satir bulunamadi. ' +
+      'Tabloda o id ile bir kayit var mi kontrol et.</p>' +
+      '</body></html>',
+      { status: 500, headers: { 'Content-Type': 'text/html' } }
+    );
+  }
+
+  // Kullanilan bekleyen kaydi sil
   await db.from('etsy_oauth_pending').delete().eq('state', state);
 
   // -------------------------------------------------------------------------
-  // Etsy'nin GERCEKTE verdigi yetkiler. Istenenin alt kumesi olabilir, o yuzden
-  // ekranda gosteriyoruz. transactions_r burada yoksa sorun Etsy tarafinda.
+  // Etsy'nin GERCEKTE verdigi yetkiler. Istenenin alt kumesi olabilir.
   // -------------------------------------------------------------------------
   const verilenScope = String(tokenData.scope || '(Etsy scope alani dondurmedi)');
   const transactionsVarMi = verilenScope.indexOf('transactions_r') !== -1;
@@ -87,18 +130,18 @@ export async function GET(req: Request) {
   const durumRengi = transactionsVarMi ? '#2e7d32' : '#c62828';
   const durumYazi = transactionsVarMi
     ? 'transactions_r VERILDI - satis verisi artik okunabilir'
-    : 'transactions_r VERILMEDI - Etsy bu yetkiyi vermedi, uygulama ayarlarina bak';
+    : 'transactions_r VERILMEDI - Etsy bu yetkiyi vermedi, Etsy uygulama ayarlarina bak';
 
   return new NextResponse(
     '<html><head><meta charset="utf-8"></head>' +
     '<body style="font-family:sans-serif;text-align:center;padding:50px;background:#fdf8f3;color:#3b2f2a">' +
     '<h1 style="margin-bottom:8px">' + shopName + ' baglandi!</h1>' +
-    '<p style="color:#7a6a60">Yetkilendirme basarili.</p>' +
+    '<p style="color:#7a6a60">Token veritabanina yazildi (' + yazilanSatir + ' satir).</p>' +
     '<div style="max-width:620px;margin:30px auto;text-align:left;background:#fff;border:1px solid #e6dcd2;border-radius:10px;padding:20px">' +
     '<p style="margin:0 0 6px"><b>Token parmak izi</b></p>' +
-    '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;margin-bottom:18px">' + parmakIzi + '</code>' +
+    '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;margin-bottom:18px">' + kacis(parmakIzi) + '</code>' +
     '<p style="margin:0 0 6px"><b>Etsy&#39;nin verdigi yetkiler</b></p>' +
-    '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;word-break:break-word;margin-bottom:18px">' + verilenScope + '</code>' +
+    '<code style="display:block;background:#f6efe8;padding:10px;border-radius:6px;word-break:break-word;margin-bottom:18px">' + kacis(verilenScope) + '</code>' +
     '<p style="margin:0;padding:12px;border-radius:6px;color:#fff;background:' + durumRengi + '">' + durumYazi + '</p>' +
     '</div>' +
     '<p style="color:#7a6a60;font-size:14px">Bu sekmeyi kapatabilirsin.</p>' +
