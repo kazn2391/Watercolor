@@ -1,12 +1,21 @@
 import { supabaseAdmin } from './supabase';
 
+function tokenIzi(t: string | null | undefined): string {
+  const s = String(t || '');
+  const n = s.indexOf('.');
+  return n > 0 ? s.slice(0, n + 7) + '...' : '(yok)';
+}
+
 /**
  * shopKey: 'shop1' (SuzyFlowArt, default) veya 'shop2' (SuzyCardPrints)
  * forceRefresh: true ise DB'deki expires_at'e bakmadan yeniler.
+ * patlayanToken: forceRefresh sebebi olan (401 alan) token. Verilirse ve DB'de
+ *   artik farkli, gecerli bir token varsa yenileme YAPILMAZ, DB'deki kullanilir.
  */
 export async function getValidEtsyToken(
   shopKey: string = 'shop1',
-  forceRefresh: boolean = false
+  forceRefresh: boolean = false,
+  patlayanToken?: string
 ): Promise<string> {
   const rowId = shopKey === 'shop2' ? 2 : 1;
   const db = supabaseAdmin();
@@ -27,6 +36,19 @@ export async function getValidEtsyToken(
     return row.access_token;
   }
 
+  // Zorla yenileme istendi ama DB'deki token, 401 alan token DEGIL:
+  // baska bir islem (yeni yetkilendirme ya da paralel yenileme) zaten
+  // degistirmis demektir. Yenileme yapip onu ezme, DB'dekini kullan.
+  if (
+    forceRefresh &&
+    patlayanToken &&
+    row.access_token !== patlayanToken &&
+    expiresAt - now > 60 * 1000
+  ) {
+    console.log('[etsy-auth] DB zaten guncel, yenileme atlandi: ' + shopKey + ' ' + tokenIzi(row.access_token));
+    return row.access_token;
+  }
+
   if (!row.refresh_token) {
     throw new Error('Token expired and no refresh token for ' + shopKey + '. Re-authorize.');
   }
@@ -42,6 +64,7 @@ export async function getValidEtsyToken(
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
+    cache: 'no-store',
   });
 
   const tokenData = await res.json();
@@ -61,14 +84,47 @@ export async function getValidEtsyToken(
     );
   }
 
+  // -------------------------------------------------------------------------
+  // KORUMALI YAZMA: Sadece DB'deki refresh_token hala BIZIM kullandigimiz ise yaz.
+  // Arada yeni bir yetkilendirme olduysa (callback yeni token yazdiysa),
+  // refresh_token degismistir ve bu eski-zincir yazmasi REDDEDILIR.
+  // 14 Aralik 2026: eski token'in yeni yetkilendirmenin ustune yazildigi
+  // sorun bu sekilde engelleniyor.
+  // -------------------------------------------------------------------------
   const newExpiresAt = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000).toISOString();
-  await db.from('etsy_oauth').update({
-    access_token: tokenData.access_token,
-    refresh_token: tokenData.refresh_token || row.refresh_token,
-    expires_at: newExpiresAt,
-    updated_at: new Date().toISOString(),
-  }).eq('id', rowId);
+  const { data: yazilan } = await db
+    .from('etsy_oauth')
+    .update({
+      access_token: tokenData.access_token,
+      refresh_token: tokenData.refresh_token || row.refresh_token,
+      expires_at: newExpiresAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', rowId)
+    .eq('refresh_token', row.refresh_token)
+    .select('id');
 
+  if (!yazilan || yazilan.length === 0) {
+    // Satir biz okuduktan sonra degismis - yeni yetkilendirme gelmis.
+    // Onun token'ini ezmiyoruz. DB'deki guncel token gecerliyse onu don.
+    const { data: guncel } = await db.from('etsy_oauth').select('*').eq('id', rowId).single();
+    const guncelExpires = guncel?.expires_at ? new Date(guncel.expires_at).getTime() : 0;
+    console.log(
+      '[etsy-auth] korumali yazma reddedildi (satir degismis), eski zincir yazilmadi: ' +
+      shopKey + ' yazilmayan=' + tokenIzi(tokenData.access_token) +
+      ' dbdeki=' + tokenIzi(guncel?.access_token)
+    );
+    if (guncel?.access_token && guncelExpires > Date.now() + 60 * 1000) {
+      return guncel.access_token;
+    }
+    // DB'deki de gecersizse, elimizdeki taze token bu istek icin yine de kullanilabilir
+    return tokenData.access_token;
+  }
+
+  console.log(
+    '[etsy-auth] token yenilendi: ' + shopKey + ' ' +
+    tokenIzi(row.access_token) + ' -> ' + tokenIzi(tokenData.access_token)
+  );
   return tokenData.access_token;
 }
 
@@ -92,8 +148,9 @@ export async function withEtsyTokenRetry<T>(
       msg.indexOf('401') !== -1;
     if (!isTokenError) throw e;
 
-    console.log('[etsy-auth] token hatasi yakalandi, zorla yenileniyor: ' + shopKey);
-    const fresh = await getValidEtsyToken(shopKey, true);
+    console.log('[etsy-auth] token hatasi yakalandi, zorla yenileniyor: ' + shopKey + ' ' + tokenIzi(token));
+    // Patlayan token'i da gonder: DB'de zaten daha yenisi varsa yenileme yapilmaz
+    const fresh = await getValidEtsyToken(shopKey, true, token);
     return await fn(fresh);
   }
 }
