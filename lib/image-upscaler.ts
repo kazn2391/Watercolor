@@ -1,10 +1,25 @@
 import sharp from 'sharp';
 
+// Cikti ayarlari
+const OUTPUT_SIZE = 4032;
+const DPI = 300;
+
+// Kalite: 100 yerine 95.
+// 4032x4032 @ q100 ~10-15 MB, @ q95 ~5-7 MB. Gozle fark yok ama:
+// - sharp kodlama suresi kisalir
+// - Drive'a yukleme yariya iner
+// - bellek baskisi yariya iner (es zamanli islemde onemli)
+// chromaSubsampling 4:4:4 korundu - line art ve keskin kenarlar icin gerekli.
+const JPEG_QUALITY = 95;
+
 /**
- * Verilen image buffer'i 4032x4032 JPG'ye buyutur, en yuksek kalitede.
- * MJ'den indirilen 1000x1000 dosyalari production-ready hale getirir.
+ * Verilen image buffer'i 4032x4032 JPG'ye buyutur, 300 DPI etiketiyle.
+ * MJ'den indirilen kucuk dosyalari production-ready hale getirir.
  *
- * Debug: hata atarsa input boyutu, sharp metadata ve gercek mesaj fırlatır.
+ * fit: 'inside' - orani korur, KIRPMAZ. Kare gorseller yine 4032x4032 cikar.
+ * (Eskiden 'cover' idi ve kare olmayan gorsellerin kenarlarini kesiyordu.)
+ *
+ * Debug: hata atarsa input boyutu, sharp metadata ve gercek mesaj firlatir.
  */
 export async function upscaleToJpeg(imageBuffer: Buffer): Promise<Buffer> {
   try {
@@ -24,13 +39,14 @@ export async function upscaleToJpeg(imageBuffer: Buffer): Promise<Buffer> {
     }
 
     const result = await sharp(imageBuffer)
-      .resize(4032, 4032, {
-        fit: 'cover',
+      .resize(OUTPUT_SIZE, OUTPUT_SIZE, {
+        fit: 'inside',
         kernel: sharp.kernel.lanczos3,
         withoutEnlargement: false,
       })
+      .withMetadata({ density: DPI })
       .jpeg({
-        quality: 100,
+        quality: JPEG_QUALITY,
         chromaSubsampling: '4:4:4',
         mozjpeg: true,
       })
@@ -42,7 +58,6 @@ export async function upscaleToJpeg(imageBuffer: Buffer): Promise<Buffer> {
 
     return result;
   } catch (err: any) {
-    // Bu hata processBatch'te yutulmustu, simdi mesaji ile firlatiyor
     throw new Error('upscaleToJpeg HATA: ' + (err.message || 'bilinmeyen') + ' | inputLen=' + (imageBuffer ? imageBuffer.length : 0));
   }
 }
