@@ -177,7 +177,8 @@ export async function konuSec(): Promise<Konu[]> {
     'Final answer: JSON only, {"konular":[{...7 items}]}';
 
   const j = await claudeJson(soru, {
-    maxTokens: 5000,
+    maxTokens: 6000,
+    anahtar: 'konular',
     tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, blocked_domains: ['etsy.com'] }],
   });
   const damga = Date.now().toString(36);
@@ -221,7 +222,7 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
       : 'There is no recurring character: every scene shows a DIFFERENT animal or subject with a different face, mood and pose. "karakter": "". Describe the subject fully in each scene.\n') +
     'Mix emotions: fun, play, longing, calm, pride, love, mischief, surprise, teamwork. Simple readable poses, few props, max 35 words per scene. Nothing that could look like blood or injury. No text in the image. No trademarks or known characters.\n' +
     'JSON only: {"karakter":"","sahneler":[{"tr":"short Turkish title","en":"English scene"}]}';
-  const j = await claudeJson(soru, { maxTokens: 6000 });
+  const j = await claudeJson(soru, { maxTokens: 6000, anahtar: 'sahneler' });
   const sahneler = (Array.isArray(j.sahneler) ? j.sahneler : [])
     .filter((s: any) => s && s.en && !yasakMi(s.en))
     .slice(0, adet)

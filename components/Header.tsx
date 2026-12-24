@@ -18,7 +18,7 @@ export default function Header() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 bg-cream/90 backdrop-blur-md border-b border-ink/8">
+    <header className="site-ust sticky top-0 z-50 bg-cream/90 backdrop-blur-md border-b border-ink/8">
       <div className="container-x">
         <div className="flex items-center justify-between h-16 md:h-20">
           <Link href="/" className="flex items-center gap-2 group">

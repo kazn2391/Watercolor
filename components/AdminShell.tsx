@@ -24,6 +24,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         paddingBottom: 'calc(72px + env(safe-area-inset-bottom))',
       }}
     >
+      <style>{'.site-ust,.site-alt{display:none!important}'}</style>
       {/* Ust bar */}
       <div
         style={{
