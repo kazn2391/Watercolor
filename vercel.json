@@ -7,6 +7,18 @@
     {
       "path": "/api/etsy/refresh-new-listings",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/uret/ciz",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/uret/taslak1",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/uret/taslak2",
+      "schedule": "0 16 * * *"
     }
   ]
 }

@@ -1,0 +1,360 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
+const DURUM: Record<string, string> = {
+  plan: 'Sahneler yazılıyor', ilk: 'Karakter çiziliyor', ciziliyor: 'Resimler çiziliyor',
+  kapak: 'En iyiler seçiliyor, kapak ve Drive hazırlanıyor', hazir: 'Hazır, kontrolünü bekliyor',
+  taslak: 'Etsy taslağı açılıyor (4-5 dakika)', bitti: 'Etsy taslağı açıldı', hata: 'Hata',
+};
+const MESGUL = ['plan', 'ilk', 'ciziliyor', 'kapak', 'taslak'];
+
+const kart: React.CSSProperties = { background: 'white', borderRadius: 14, padding: 16, marginBottom: 14, border: '1px solid #e8e0d5' };
+const dugme = (renk = '#0b0b0b', yazi = 'white'): React.CSSProperties => ({
+  padding: '12px 16px', minHeight: 46, background: renk, color: yazi, border: 'none', borderRadius: 10, fontSize: 15, fontWeight: 700,
+});
+const girdi: React.CSSProperties = { width: '100%', padding: 12, fontSize: 16, border: '1px solid #ddd', borderRadius: 10, marginBottom: 8, boxSizing: 'border-box' };
+const PEMBE = '#ff5fc4';
+const YESIL = '#c3ff4d';
+
+const resimAdres = (r: any) => (r.driveId ? 'https://drive.google.com/thumbnail?id=' + r.driveId + '&sz=w500' : r.url);
+
+/** Telefondaki resmi 1024 piksele kucultup JPG yapar. */
+function kucult(f: File): Promise<string> {
+  return new Promise((ok, red) => {
+    const u = URL.createObjectURL(f);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1024 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * k);
+      c.height = Math.round(im.height * k);
+      const x = c.getContext('2d')!;
+      x.fillStyle = '#fff';
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      ok(c.toDataURL('image/jpeg', 0.9));
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); red(new Error('Resim açılamadı')); };
+    im.src = u;
+  });
+}
+
+export default function UretSayfasi() {
+  const [pw, setPw] = useState('');
+  const [girdiPw, setGirdiPw] = useState('');
+  const [v, setV] = useState<any>(null);
+  const [acik, setAcik] = useState('');
+  const [mesaj, setMesaj] = useState('');
+  const [is, setIs] = useState('');
+  const [yeniKonu, setYeniKonu] = useState('');
+  const [yeniTarz, setYeniTarz] = useState('suluboya');
+  const [yeniModel, setYeniModel] = useState('zimage');
+  const [referans, setReferans] = useState('');
+  const [secili, setSecili] = useState<number | null>(null);
+  const [kapakSira, setKapakSira] = useState<number[] | null>(null);
+  const [s1, setS1] = useState('');
+  const [s2, setS2] = useState('');
+  const acikRef = useRef('');
+  acikRef.current = acik;
+
+  useEffect(() => {
+    try { setPw(localStorage.getItem(PW_KEY) || ''); } catch (e) {}
+  }, []);
+
+  const oku = useCallback(async (sifre: string) => {
+    if (!sifre) return;
+    const istenen = acikRef.current;
+    try {
+      const r = await fetch('/api/uret' + (istenen ? '?set=' + istenen : ''), { headers: { 'x-admin-key': sifre }, cache: 'no-store' });
+      const d = await r.json();
+      if (istenen !== acikRef.current) return;
+      if (!r.ok) { setMesaj(d.error || 'Hata'); if (r.status === 401) setV(null); return; }
+      setV(d);
+    } catch (e) { setMesaj('Bağlantı yok, tekrar deneniyor'); }
+  }, []);
+
+  useEffect(() => { oku(pw); }, [pw, acik, oku]);
+  const set = v?.setler.find((x: any) => x.id === acik);
+  const mesgul = !!v?.setler.some((x: any) => MESGUL.includes(x.status)) || !!v?.resimler.some((r: any) => r.status === 'bekliyor');
+  useEffect(() => {
+    if (!mesgul) return;
+    const t = setInterval(() => oku(pw), 6000);
+    return () => clearInterval(t);
+  }, [mesgul, pw, oku]);
+
+  async function yap(ad: string, govde: any, sonra?: (d: any) => void) {
+    if (is) return;
+    setIs(ad);
+    setMesaj('');
+    try {
+      const r = await fetch('/api/uret', {
+        method: 'POST',
+        headers: { 'x-admin-key': pw, 'Content-Type': 'application/json' },
+        body: JSON.stringify(govde),
+      });
+      const d = await r.json().catch(() => ({ error: 'Sunucu cevap vermedi' }));
+      if (!r.ok) throw new Error(d.error || 'Hata');
+      if (sonra) sonra(d);
+      await oku(pw);
+    } catch (e: any) { setMesaj(e.message); }
+    setIs('');
+  }
+
+  function setiAc(id: string) {
+    setAcik(id === acik ? '' : id);
+    setSecili(null);
+    setKapakSira(null);
+  }
+
+  async function taslakAc() {
+    if (!set || is) return;
+    setIs('taslak');
+    setMesaj('Taslak açılıyor, 4-5 dakika sürer. Sayfayı kapatabilirsin.');
+    const istek = fetch('/api/etsy/create-draft?key=' + encodeURIComponent(pw), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        uretSetId: set.id,
+        driveUrl: 'https://drive.google.com/drive/folders/' + set.klasorId,
+        kapakFileId: set.kapakId,
+        generatePng: v.ayar.png,
+        upscaleImages: v.ayar.upscale,
+        shopKey: 'shop1',
+        productType: set.konu.tarz === 'murekkep' ? 'line_art' : 'auto',
+        jobId: 'uret_job_' + Date.now(),
+      }),
+    });
+    setTimeout(() => oku(pw), 2500);
+    try {
+      const r = await istek;
+      const d = await r.json();
+      setMesaj(r.ok ? 'Taslak hazır. Etsy’de kontrol edip yayınla.' : d.error || 'Hata');
+    } catch (e) { setMesaj('Bağlantı koptu, işlem sunucuda sürüyor olabilir.'); }
+    setIs('');
+    oku(pw);
+  }
+
+  if (!v) {
+    return (
+      <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', fontFamily: 'system-ui, sans-serif' }}>
+        <div style={kart}>
+          <h1 style={{ fontSize: 22, margin: '0 0 12px' }}>Otomatik set üretimi</h1>
+          <label htmlFor="uret-sifre" style={{ fontSize: 14 }}>Yeni admin şifresi (Vercel’deki ADMIN_PASSWORD)</label>
+          <input id="uret-sifre" type="password" value={girdiPw} onChange={(e) => setGirdiPw(e.target.value)} style={{ ...girdi, marginTop: 6 }} />
+          <button
+            style={{ ...dugme(), width: '100%' }}
+            disabled={!girdiPw}
+            onClick={() => {
+              setMesaj('');
+              try { localStorage.setItem(PW_KEY, girdiPw); } catch (e) {}
+              if (girdiPw === pw) oku(girdiPw); else setPw(girdiPw);
+            }}
+          >Gir</button>
+          {mesaj && <p role="status" style={{ color: '#c00', marginBottom: 0 }}>{mesaj}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  const a = v.ayar;
+  const konular = v.konular.konular.filter((k: any) => k.durum === 'bekliyor' || k.durum === 'onayli');
+  const satista = v.resimler.filter((r: any) => !r.yedek);
+  const yedekler = v.resimler.filter((r: any) => r.yedek && r.status === 'tamam');
+  const seciliResim = v.resimler.find((r: any) => r.no === secili);
+
+  const kare = (r: any) => {
+    const kapakta = kapakSira ? kapakSira.indexOf(r.no) : -1;
+    const kusurlu = (set?.kusurlu || []).includes(r.no);
+    return (
+      <button
+        key={r.no}
+        aria-label={'Resim ' + r.no + ': ' + r.tr}
+        onClick={() => {
+          if (r.status !== 'tamam') { setSecili(r.no); return; }
+          if (kapakSira) {
+            if (r.yedek) return;
+            setKapakSira(kapakta >= 0 ? kapakSira.filter((x) => x !== r.no) : kapakSira.length < 5 ? [...kapakSira, r.no] : kapakSira);
+          } else setSecili(secili === r.no ? null : r.no);
+        }}
+        style={{
+          position: 'relative', aspectRatio: '1', padding: 0, overflow: 'hidden', borderRadius: 10, background: '#fff',
+          border: '3px solid ' + (kapakta >= 0 || secili === r.no ? PEMBE : kusurlu ? '#f0a000' : '#e8e0d5'),
+        }}
+      >
+        {r.status === 'tamam'
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={resimAdres(r)} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          : <span style={{ fontSize: 12, color: r.status === 'hata' ? '#c00' : '#888' }}>{r.status === 'hata' ? 'Çizilemedi' : 'Çiziliyor…'}</span>}
+        <span style={{ position: 'absolute', left: 4, bottom: 4, background: kapakta >= 0 ? PEMBE : '#0b0b0b', color: 'white', fontSize: 12, borderRadius: 6, padding: '1px 6px' }}>
+          {kapakta >= 0 ? 'Kapak ' + (kapakta + 1) : r.no}{kusurlu && !r.yedek ? ' · bak' : ''}
+        </span>
+      </button>
+    );
+  };
+  const izgara: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 };
+
+  return (
+    <div style={{ padding: 12, maxWidth: 900, margin: '0 auto', fontFamily: 'system-ui, sans-serif', color: '#1c1613' }}>
+      <h1 style={{ fontSize: 24, margin: '6px 4px 14px' }}>Otomatik set üretimi</h1>
+      {mesaj && <div role="status" style={{ ...kart, background: '#fff7d6' }}>{mesaj}</div>}
+      {!v.falVar && <div style={{ ...kart, background: '#ffe4e4' }}><b>FAL_KEY eksik.</b> Vercel ayarlarına ekleyip Redeploy yapınca çizim açılır.</div>}
+
+      <section style={kart}>
+        <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>Konular</h2>
+        <p style={{ fontSize: 14, color: '#666', margin: '0 0 12px' }}>
+          Sistem pazarda satanları araştırıp 7 konu önerir. Telifli konuları eler.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <button style={dugme()} disabled={!!is} onClick={() => yap('konu', { is: 'konu_sec' })}>
+            {is === 'konu' ? 'Araştırıyor, 1-2 dakika…' : 'Yeni konu bul'}
+          </button>
+          {konular.some((k: any) => k.durum === 'bekliyor') && (
+            <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('onay', { is: 'konu_durum', id: 'hepsi', durum: 'onayli' })}>Hepsini onayla</button>
+          )}
+        </div>
+        {konular.map((k: any) => (
+          <div key={k.id} style={{ borderTop: '1px solid #eee', padding: '12px 0' }}>
+            <b>{k.ad}</b> {k.durum === 'onayli' && <span style={{ background: YESIL, borderRadius: 6, padding: '1px 7px', fontSize: 12 }}>onaylı</span>}
+            <div style={{ fontSize: 14, color: '#555', margin: '4px 0' }}>{k.neden}</div>
+            <div style={{ fontSize: 13, color: '#888', marginBottom: 8 }}>
+              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.model === 'gpt' ? 'Tek karakter, GPT Image (set yaklaşık 77 sent)' : 'Farklı karakterler, Z-Image (set yaklaşık 29 sent)'}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id, referans }, (d) => { setiAc(d.setId); setReferans(''); })}>35 resim çiz</button>
+              <button style={dugme('#eee', '#222')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id, deneme: true, referans }, (d) => setiAc(d.setId))}>3’lük deneme</button>
+              {k.durum === 'bekliyor' && <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('onay', { is: 'konu_durum', id: k.id, durum: 'onayli' })}>Onayla</button>}
+              <button style={dugme('#fff', '#a33')} disabled={!!is} onClick={() => yap('red', { is: 'konu_durum', id: k.id, durum: 'red' })}>Çıkar</button>
+            </div>
+          </div>
+        ))}
+        <details style={{ borderTop: '1px solid #eee', paddingTop: 12 }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 700, minHeight: 30 }}>Kendi konumu ekle, referans resim ver</summary>
+          <div style={{ marginTop: 10 }}>
+            <input id="yeni-konu" aria-label="Konu" placeholder="Örnek: kapı arkasından bakan şaşkın hayvanlar" value={yeniKonu} onChange={(e) => setYeniKonu(e.target.value)} style={girdi} />
+            <select id="yeni-tarz" aria-label="Tarz" value={yeniTarz} onChange={(e) => setYeniTarz(e.target.value)} style={girdi}>
+              <option value="suluboya">Renkli suluboya</option>
+              <option value="murekkep">Siyah mürekkep</option>
+            </select>
+            <select id="yeni-model" aria-label="Karakter" value={yeniModel} onChange={(e) => setYeniModel(e.target.value)} style={girdi}>
+              <option value="zimage">Her resimde farklı karakter</option>
+              <option value="gpt">30 resimde aynı karakter</option>
+            </select>
+            <button style={dugme()} disabled={!!is || !yeniKonu.trim()} onClick={() => yap('ekle', { is: 'konu_ekle', ad: yeniKonu, tarz: yeniTarz, model: yeniModel }, () => setYeniKonu(''))}>Konuyu ekle</button>
+            <div style={{ marginTop: 14 }}>
+              <label htmlFor="ref" style={{ fontSize: 14, display: 'block', marginBottom: 6 }}>Referans resim (kendi çizimin olsun). Sonra çizeceğin sette kullanılır:</label>
+              <input id="ref" type="file" accept="image/*" style={{ fontSize: 15 }} onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try { setReferans(await kucult(f)); setMesaj('Referans hazır. Şimdi bir konuda çizime bas.'); } catch (h: any) { setMesaj(h.message); }
+              }} />
+              {referans && (
+                <div style={{ marginTop: 8, display: 'flex', gap: 10, alignItems: 'center' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={referans} alt="Referans" style={{ width: 80, borderRadius: 8 }} />
+                  <button style={dugme('#eee', '#222')} onClick={() => setReferans('')}>Kaldır</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section style={kart}>
+        <h2 style={{ fontSize: 18, margin: '0 0 8px' }}>Setler</h2>
+        {v.setler.length === 0 && <p style={{ color: '#666', margin: 0 }}>Henüz set yok. Bir konuda “3’lük deneme” ile başla.</p>}
+        {v.setler.map((s: any) => (
+          <div key={s.id} style={{ borderTop: '1px solid #eee' }}>
+            <button onClick={() => setiAc(s.id)} aria-expanded={acik === s.id} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '14px 0', fontSize: 15, color: 'inherit' }}>
+              <b>{s.ad}</b> <span style={{ color: '#888' }}>{s.adet < 10 ? '(deneme)' : ''}</span>
+              <div style={{ fontSize: 13, color: s.status === 'hata' ? '#c00' : '#666', marginTop: 3 }}>{DURUM[s.status] || s.status}{s.error ? ': ' + s.error : ''}</div>
+            </button>
+            {acik === s.id && (
+              <div style={{ paddingBottom: 16 }}>
+                {s.kapakId && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={'https://drive.google.com/thumbnail?id=' + s.kapakId + '&sz=w1000'} alt="Kapak" referrerPolicy="no-referrer" style={{ width: '100%', maxWidth: 420, display: 'block', margin: '0 auto 12px', borderRadius: 10, border: '1px solid #ddd' }} />
+                )}
+                {s.kapakEski && <p style={{ color: '#a60', fontSize: 14 }}>Bir resmi değiştirdin. Kapağı yenile, yoksa kapakta eski resim kalabilir.</p>}
+                <div style={izgara}>{satista.map(kare)}</div>
+                {yedekler.length > 0 && (<><h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Yedekler ({yedekler.length})</h3><div style={izgara}>{yedekler.map(kare)}</div></>)}
+
+                {seciliResim && !kapakSira && (
+                  <div style={{ background: '#f9f5ef', borderRadius: 10, padding: 12, marginTop: 12 }}>
+                    <b>{seciliResim.no}. {seciliResim.tr}</b>
+                    {seciliResim.status === 'tamam' && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={resimAdres(seciliResim).replace('w500', 'w1000')} alt={seciliResim.tr} referrerPolicy="no-referrer" style={{ width: '100%', borderRadius: 8, margin: '8px 0' }} />
+                    )}
+                    {s.status === 'hazir' && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <button style={dugme()} disabled={!!is || seciliResim.status === 'bekliyor'} onClick={() => yap('yenile', { is: 'resim_yenile', setId: s.id, no: seciliResim.no })}>Yeniden çiz</button>
+                        {!seciliResim.yedek && seciliResim.status === 'tamam' && yedekler.map((y: any) => (
+                          <button key={y.no} style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('yedek', { is: 'yedek', setId: s.id, no: seciliResim.no, yedekNo: y.no }, () => setSecili(null))}>Yedek {y.no} ile değiştir</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(s.status === 'hazir' || (s.status === 'hata' && s.asama === 'kapak') || (s.status === 'kapak' && Date.now() - new Date(s.updatedAt).getTime() > 6 * 60000)) && (
+                  <div style={{ marginTop: 14 }}>
+                    {!kapakSira ? (
+                      <button style={{ ...dugme('#eee', '#222'), width: '100%' }} onClick={() => { setKapakSira(s.kapakSira || []); setS1(s.konu.satir1 || ''); setS2(s.konu.satir2 || ''); setSecili(null); }}>Kapağı değiştir</button>
+                    ) : (
+                      <div style={{ background: '#fff0fa', borderRadius: 10, padding: 12 }}>
+                        <p style={{ margin: '0 0 8px', fontSize: 14 }}>Yukarıdan en fazla 5 resme dokun. <b>Son dokunduğun dev surat olur.</b></p>
+                        <input id="kapak-1" aria-label="Kapak 1. satır" value={s1} maxLength={18} onChange={(e) => setS1(e.target.value)} placeholder="1. satır" style={girdi} />
+                        <input id="kapak-2" aria-label="Kapak 2. satır" value={s2} maxLength={18} onChange={(e) => setS2(e.target.value)} placeholder="2. satır" style={girdi} />
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || mesgul} onClick={() => yap('kapak', { is: 'kapak', setId: s.id, sira: kapakSira, satir1: s1, satir2: s2 }, () => setKapakSira(null))}>Kapağı yap</button>
+                          <button style={dugme('#eee', '#222')} onClick={() => setKapakSira(null)}>Vazgeç</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                  {s.klasorId && <a href={'https://drive.google.com/drive/folders/' + s.klasorId} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#eee', '#222'), textDecoration: 'none' }}>Drive’da aç</a>}
+                  {s.status === 'hazir' && s.adet >= 10 && <button style={dugme('#1b7f3b')} disabled={!!is || mesgul || !!s.kapakEski} onClick={taslakAc}>Etsy taslağı aç</button>}
+                  {s.status === 'hazir' && s.adet < 10 && !a.denemeOnay && <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('ayar', { is: 'ayar', denemeOnay: true })}>Denemeyi beğendim</button>}
+                  {s.status === 'taslak' && Date.now() - new Date(s.updatedAt).getTime() > 8 * 60000 && (
+                    <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('sifir', { is: 'taslak_sifirla', setId: s.id }, () => setMesaj('Tekrar denemeden önce Etsy taslaklarına bak, yarım bir taslak kalmış olabilir.'))}>Takıldı, tekrar aç</button>
+                  )}
+                  {s.etsyUrl && <a href={s.etsyUrl} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#1b7f3b'), textDecoration: 'none' }}>Etsy’de kontrol et ve yayınla</a>}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </section>
+
+      <section style={kart}>
+        <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>Ayarlar</h2>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
+          <input type="checkbox" checked={a.otomatik} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otomatik: e.target.checked })} style={{ width: 22, height: 22 }} />
+          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>{a.denemeOnay ? 'Sabah onaylı konuyu çizer, akşam Etsy taslağını açar. Yayınlamaz.' : 'Önce 3’lük deneme yap ve “Denemeyi beğendim”e bas.'}</span></span>
+        </label>
+        <label htmlFor="gunluk" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde kaç set?</label>
+        <select id="gunluk" value={a.gunluk} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunluk: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>
+          <option value={1}>1 set</option>
+          <option value={2}>2 set</option>
+        </select>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
+          <input type="checkbox" checked={a.png} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', png: e.target.checked })} style={{ width: 22, height: 22 }} />
+          Saydam PNG yap (kapakta “30 PNG” yazar)
+        </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
+          <input type="checkbox" checked={a.upscale} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', upscale: e.target.checked })} style={{ width: 22, height: 22 }} />
+          4032 piksele büyüt (PNG ile birlikte süre sınırına yaklaşır)
+        </label>
+        <label htmlFor="klasor-no" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Sıradaki klasör numarası (boş kalabilir)</label>
+        <input id="klasor-no" key={String(a.sonrakiNo)} type="number" inputMode="numeric" defaultValue={a.sonrakiNo ?? ''} style={{ ...girdi, marginTop: 4 }}
+          onBlur={(e) => { const n = e.target.value ? Number(e.target.value) : null; if (n !== a.sonrakiNo) yap('ayar', { is: 'ayar', sonrakiNo: n }); }} />
+      </section>
+    </div>
+  );
+}

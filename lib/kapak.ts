@@ -1,0 +1,296 @@
+import sharp from 'sharp';
+import font from './kapak-font.json';
+
+// =====================================================================
+// NEON KAPAK (mockup) - SuzyFlowArt tarzi
+// Beyaz zemin, pembe/yesil kutular, yipranmis kalin yazi, kenardan tasan
+// karakterler. Yazi yapay zekaya cizdirilmez: harfler hazir cizim yolu,
+// bu yuzden marka adi hicbir zaman yanlis cikmaz.
+// Harfler: Rubik Dirt (SIL Open Font License 1.1)
+// =====================================================================
+
+const BOY = 3000;
+const PEMBE = '#ff5fc4';
+const YESIL = '#c3ff4d';
+const SIYAH = '#0b0b0b';
+const F = font as unknown as Record<string, [number, string]>;
+
+export interface KapakGirdi {
+  resimler: Buffer[]; // en fazla 5 tane; SONUNCUSU dev karakter olur
+  satir1: string;
+  satir2: string;
+  adet: number;
+  format: 'PNG' | 'JPG';
+  marka?: string;
+}
+
+interface Kesik {
+  data: Buffer;
+  w: number;
+  h: number;
+}
+
+/** Beyaz zemini kenardan iceri dogru siler, kucuk lekeleri atar, kirpar. */
+export async function zeminiKes(girdi: Buffer): Promise<Kesik> {
+  const { data, info } = await sharp(girdi)
+    .flatten({ background: '#ffffff' })
+    .resize(1500, 1500, { fit: 'inside' })
+    .modulate({ saturation: 1.2 })
+    .sharpen({ sigma: 1.2 })
+    .removeAlpha()
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const w = info.width;
+  const h = info.height;
+  const n = w * h;
+  const enAz = new Uint8Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 3) {
+    enAz[i] = Math.min(data[p], data[p + 1], data[p + 2]);
+  }
+
+  // 1) Kenarlardan baslayip bagli beyaz alani isaretle
+  const dis = new Uint8Array(n);
+  const yigin = new Int32Array(n);
+  let us = 0;
+  const ekle = (i: number) => {
+    if (!dis[i] && enAz[i] > 236) {
+      dis[i] = 1;
+      yigin[us++] = i;
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    ekle(x);
+    ekle((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    ekle(y * w);
+    ekle(y * w + w - 1);
+  }
+  let disSayi = 0;
+  while (us > 0) {
+    const i = yigin[--us];
+    disSayi++;
+    const x = i % w;
+    if (x > 0) ekle(i - 1);
+    if (x < w - 1) ekle(i + 1);
+    if (i >= w) ekle(i - w);
+    if (i < n - w) ekle(i + w);
+  }
+
+  const alfa = new Uint8Array(n);
+  if (disSayi < n * 0.08) {
+    // Zemini beyaz degil (tam sayfa resim): kesme, oldugu gibi kullan
+    alfa.fill(255);
+  } else {
+    // 2) Disa yakin aciklikta yumusak kenar, icerisi tam dolu
+    const R = 4;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (dis[i]) continue;
+        let yakin = false;
+        for (let k = 1; k <= R && !yakin; k++) {
+          yakin =
+            (x >= k && dis[i - k] === 1) ||
+            (x + k < w && dis[i + k] === 1) ||
+            (y >= k && dis[i - k * w] === 1) ||
+            (y + k < h && dis[i + k * w] === 1);
+        }
+        alfa[i] = yakin ? Math.max(0, Math.min(255, Math.round(((250 - enAz[i]) / 26) * 255))) : 255;
+      }
+    }
+    // 3) Kucuk bagimsiz lekeleri sil
+    const gorulen = new Uint8Array(n);
+    const parca = new Int32Array(n);
+    for (let s = 0; s < n; s++) {
+      if (gorulen[s] || alfa[s] < 60) continue;
+      let bas = 0;
+      let son = 0;
+      parca[son++] = s;
+      gorulen[s] = 1;
+      while (bas < son) {
+        const i = parca[bas++];
+        const x = i % w;
+        const kom = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+        for (const k of kom) {
+          if (k >= 0 && k < n && !gorulen[k] && alfa[k] >= 60) {
+            gorulen[k] = 1;
+            parca[son++] = k;
+          }
+        }
+      }
+      if (son < n * 0.0012) for (let k = 0; k < son; k++) alfa[parca[k]] = 0;
+    }
+  }
+
+  let x0 = w;
+  let x1 = -1;
+  let y0 = h;
+  let y1 = -1;
+  const rgba = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) {
+    rgba[i * 4] = data[i * 3];
+    rgba[i * 4 + 1] = data[i * 3 + 1];
+    rgba[i * 4 + 2] = data[i * 3 + 2];
+    rgba[i * 4 + 3] = alfa[i];
+    if (alfa[i] > 60) {
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < x0) throw new Error('Kapak: resim bos gorunuyor');
+  const kw = x1 - x0 + 1;
+  const kh = y1 - y0 + 1;
+  const png = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
+    .extract({ left: x0, top: y0, width: kw, height: kh })
+    .png({ compressionLevel: 1 })
+    .toBuffer();
+  return { data: png, w: kw, h: kh };
+}
+
+function temizle(t: string): string {
+  return (t || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split('')
+    .filter((c) => F[c])
+    .join('')
+    .trim();
+}
+
+function genislik(t: string): number {
+  let g = 0;
+  for (const c of t) g += F[c] ? F[c][0] : 0;
+  return g / 1000;
+}
+
+/** Yazi + arkasindaki renkli kutu. cx: orta nokta, ust: kutunun ust kenari. */
+function kutu(t: string, cx: number, ust: number, boy: number, zemin: string, renk: string, aci: number) {
+  const yaziG = genislik(t) * boy;
+  const kg = yaziG + boy * 0.22;
+  const kh = boy * 0.94;
+  const taban = ust + boy * 0.82;
+  let x = cx - yaziG / 2;
+  let harf = '';
+  for (const c of t) {
+    if (!F[c]) continue;
+    harf += '<path transform="translate(' + x.toFixed(1) + ' ' + taban.toFixed(1) + ') scale(' + (boy / 1000).toFixed(4) + ')" d="' + F[c][1] + '"/>';
+    x += (F[c][0] / 1000) * boy;
+  }
+  const svg =
+    '<g transform="rotate(' + aci + ' ' + cx + ' ' + (ust + kh / 2) + ')">' +
+    '<rect x="' + (cx - kg / 2) + '" y="' + ust + '" width="' + kg + '" height="' + kh + '" fill="' + zemin + '"/>' +
+    '<g fill="' + renk + '" stroke="' + renk + '" stroke-width="9" fill-rule="nonzero">' + harf + '</g></g>';
+  return { svg, kg, kh };
+}
+
+function sigdir(t: string, enBuyuk: number, enGenis: number): number {
+  const g = genislik(t) || 1;
+  return Math.min(enBuyuk, enGenis / (g + 0.22));
+}
+
+export async function kapakYap(g: KapakGirdi): Promise<Buffer> {
+  const kesikler: Kesik[] = [];
+  for (const b of g.resimler.slice(0, 5)) {
+    try {
+      kesikler.push(await zeminiKes(b));
+    } catch (e) {}
+  }
+  if (kesikler.length === 0) throw new Error('Kapak icin kullanilabilir resim yok');
+
+  const dev = kesikler[kesikler.length - 1];
+  const digerleri = kesikler.slice(0, -1);
+  const altSol = digerleri.length >= 2 ? digerleri[digerleri.length - 1] : null;
+  const ust = altSol ? digerleri.slice(0, -1) : digerleri;
+
+  // --- yazi olculeri ---
+  const s1 = temizle(g.satir1.toUpperCase()) || 'CLIPART';
+  const s2 = temizle(g.satir2.toUpperCase());
+  const b1 = sigdir(s1, 470, 2720);
+  const b2 = s2 ? sigdir(s2, Math.min(340, b1 * 0.85), 2300) : 0;
+  const b3 = 225;
+  const yaziYuk = b1 * 0.94 + (s2 ? b2 * 0.9 : 0) + b3 * 0.94;
+  const yaziUst = 1450 - yaziYuk / 2;
+  const yaziAlt = yaziUst + yaziYuk;
+
+  const parcalar: sharp.OverlayOptions[] = [];
+  async function koy(k: Kesik, x: number, y: number, w: number) {
+    const olcek = w / k.w;
+    const hh = Math.round(k.h * olcek);
+    const ww = Math.round(w);
+    // Tuvalden tasan kismi kirp (sharp tasmaya izin vermiyor)
+    const sol = Math.max(0, Math.round(-x));
+    const tepe = Math.max(0, Math.round(-y));
+    const gorG = Math.min(ww - sol, BOY - Math.max(0, Math.round(x)));
+    const gorY = Math.min(hh - tepe, BOY - Math.max(0, Math.round(y)));
+    if (gorG < 2 || gorY < 2) return;
+    const buf = await sharp(k.data)
+      .resize(ww, hh, { fit: 'fill' })
+      .extract({ left: sol, top: tepe, width: gorG, height: gorY })
+      .png({ compressionLevel: 1 })
+      .toBuffer();
+    parcalar.push({ input: buf, left: Math.max(0, Math.round(x)), top: Math.max(0, Math.round(y)) });
+  }
+
+  // --- ust sira: ayni boyda, tabanlari yazinin hemen ustunde ---
+  if (ust.length > 0) {
+    const enlerToplami = ust.reduce((t, k) => t + k.w / k.h, 0);
+    const ustYuk = Math.min(yaziUst + 60, 3080 / enlerToplami);
+    const toplam = enlerToplami * ustYuk;
+    const bosluk = ust.length > 1 ? (3060 - toplam) / (ust.length - 1) : 0;
+    let x = ust.length > 1 ? -30 : (BOY - toplam) / 2;
+    for (const k of ust) {
+      const w = (k.w / k.h) * ustYuk;
+      await koy(k, x, yaziUst + 40 - ustYuk, w);
+      x += w + bosluk;
+    }
+  }
+
+  // --- alt sira: solda bir karakter, sagda dev surat (alttan tasar) ---
+  const altYuk = BOY - yaziAlt;
+  const devG = altSol ? 1720 : 2300;
+  const devX = altSol ? BOY - devG + 40 : (BOY - devG) / 2;
+  if (altSol) {
+    const w = Math.min(1380, ((altYuk + 20) * altSol.w) / altSol.h);
+    const hh = (altSol.h * w) / altSol.w;
+    await koy(altSol, Math.max(-60, (1300 - w) / 2 - 40), BOY - hh - 10, w);
+  }
+  await koy(dev, devX, yaziAlt + 45, Math.max(devG, 0));
+
+  // --- yazilar ---
+  let y = yaziUst;
+  const k1 = kutu(s1, 1500, y, b1, PEMBE, SIYAH, -1);
+  y += k1.kh - 4;
+  let yazilar = k1.svg;
+  if (s2) {
+    const k2 = kutu(s2, 1500, y, b2, PEMBE, '#ffffff', -1);
+    yazilar += k2.svg;
+    y += k2.kh + 14;
+  }
+  const t3 = g.adet + ' ' + g.format;
+  const t4 = 'COMMERCIAL USE';
+  const g3 = genislik(t3) * b3 + b3 * 0.22;
+  const b4 = 150;
+  const g4 = genislik(t4) * b4 + b4 * 0.22;
+  const bas = 1500 - (g3 + g4 + 40) / 2;
+  yazilar += kutu(t3, bas + g3 / 2, y, b3, YESIL, SIYAH, -1).svg;
+  yazilar += kutu(t4, bas + g3 + 40 + g4 / 2, y + 22, b4, YESIL, SIYAH, -1).svg;
+  const marka = temizle(g.marka || 'SuzyFlowArt');
+  yazilar += kutu(marka, 1500, 2855, 120, SIYAH, '#ffffff', 0).svg;
+
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + BOY + '" height="' + BOY + '">' + yazilar + '</svg>'
+  );
+  parcalar.push({ input: svg, left: 0, top: 0 });
+
+  return sharp({ create: { width: BOY, height: BOY, channels: 3, background: '#ffffff' } })
+    .composite(parcalar)
+    .withMetadata({ density: 300 })
+    .jpeg({ quality: 93, chromaSubsampling: '4:4:4' })
+    .toBuffer();
+}

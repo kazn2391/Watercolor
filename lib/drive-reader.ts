@@ -59,6 +59,28 @@ export async function readDriveFolder(folderUrl: string): Promise<DriveFolderCon
     else files[i].mimeType = 'application/octet-stream';
   }
 
+  // Klasorde alt klasor varsa (Png, Mockup) adlar bir kayabiliyordu: her adi
+  // kendinden hemen onceki linkle eslestir. Sayilar tutmazsa eski yontem kalir.
+  const esler: { id: string; name: string }[] = [];
+  const parcaRegex = /\/(file\/d|folders)\/([a-zA-Z0-9_-]+)|flip-entry-title[^>]*>([^<]+)</g;
+  let sonLink: { tur: string; id: string } | null = null;
+  while ((m = parcaRegex.exec(html)) !== null) {
+    if (m[2]) sonLink = { tur: m[1], id: m[2] };
+    else if (sonLink) {
+      if (sonLink.tur === 'file/d') esler.push({ id: sonLink.id, name: m[3].trim() });
+      sonLink = null;
+    }
+  }
+  if (esler.length === files.length && esler.every((e, i) => e.id === files[i].id)) {
+    esler.forEach((e, i) => {
+      const lower = e.name.toLowerCase();
+      files[i].name = e.name;
+      files[i].mimeType = lower.endsWith('.png') ? 'image/png'
+        : lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'image/jpeg'
+        : lower.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream';
+    });
+  }
+
   const images = files.filter(
     (f) => f.mimeType === 'image/png' || f.mimeType === 'image/jpeg'
   );

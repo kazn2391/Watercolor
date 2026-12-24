@@ -11,6 +11,11 @@ export default function EtsyAdminPanel() {
   const [categoryMode, setCategoryMode] = useState('clipart');
   const [generatePng, setGeneratePng] = useState(false);
   const [upscaleImages, setUpscaleImages] = useState(false);
+  const [neonKapak, setNeonKapak] = useState(true);
+  const [kapakSatir1, setKapakSatir1] = useState('');
+  const [kapakSatir2, setKapakSatir2] = useState('');
+  const [kapakResim, setKapakResim] = useState('');
+  const [kapakDurum, setKapakDurum] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
@@ -101,6 +106,26 @@ export default function EtsyAdminPanel() {
     pollRef.current = setInterval(tick, 5000);
   }
 
+  async function kapakGoster() {
+    setKapakDurum('Kapak hazirlaniyor, 20-40 saniye...');
+    setKapakResim('');
+    try {
+      const res = await fetch('/api/kapak?key=' + encodeURIComponent(password), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driveUrl, satir1: kapakSatir1, satir2: kapakSatir2, png: generatePng, shopKey }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'Hata');
+      setKapakResim(d.resim);
+      setKapakSatir1(d.satir1 || '');
+      setKapakSatir2(d.satir2 || '');
+      setKapakDurum('');
+    } catch (e: any) {
+      setKapakDurum('Hata: ' + e.message);
+    }
+  }
+
   async function handleSubmit() {
     const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 
@@ -121,6 +146,7 @@ export default function EtsyAdminPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           driveUrl, generatePng, upscaleImages, shopKey, productType, categoryMode, jobId,
+          neonKapak, kapakSatir1, kapakSatir2,
         }),
       });
       const data = await res.json();
@@ -246,6 +272,54 @@ export default function EtsyAdminPanel() {
           </div>
         </div>
       </label>
+
+      <div style={{
+        marginBottom: 16, padding: 12, background: '#f9f5ef', borderRadius: 8,
+        border: neonKapak ? '2px solid #ff5fc4' : '2px solid transparent',
+      }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={neonKapak}
+            onChange={(e) => setNeonKapak(e.target.checked)}
+            style={{ width: 18, height: 18, cursor: 'pointer' }}
+          />
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 'bold' }}>Neon kapak (mockup) yap</div>
+            <div style={{ fontSize: 12, color: '#888' }}>
+              En iyi resimleri secer, pembe-yesil kapagi kurar, Etsy&apos;de 1. resim yapar, Drive&apos;a da koyar.
+            </div>
+          </div>
+        </label>
+        {neonKapak && (
+          <div style={{ marginTop: 12 }}>
+            <input
+              id="kapak-satir1" aria-label="Kapak 1. satir" value={kapakSatir1} maxLength={18}
+              onChange={(e) => setKapakSatir1(e.target.value)}
+              placeholder="1. satir (bos birak, kendi yazsin)"
+              style={{ width: '100%', padding: 10, marginBottom: 8, border: '1px solid #ddd', borderRadius: 8, fontSize: 16 }}
+            />
+            <input
+              id="kapak-satir2" aria-label="Kapak 2. satir" value={kapakSatir2} maxLength={18}
+              onChange={(e) => setKapakSatir2(e.target.value)}
+              placeholder="2. satir"
+              style={{ width: '100%', padding: 10, marginBottom: 8, border: '1px solid #ddd', borderRadius: 8, fontSize: 16 }}
+            />
+            <button
+              onClick={kapakGoster}
+              disabled={!password || !driveUrl || loading || kapakDurum.startsWith('Kapak')}
+              style={{ width: '100%', padding: 12, background: '#0b0b0b', color: 'white', border: 'none', borderRadius: 8, fontSize: 15 }}
+            >
+              Once kapagi goster
+            </button>
+            {kapakDurum && <div style={{ fontSize: 13, marginTop: 8, color: '#666' }}>{kapakDurum}</div>}
+            {kapakResim && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={kapakResim} alt="Kapak onizleme" style={{ width: '100%', marginTop: 10, borderRadius: 8, border: '1px solid #ddd' }} />
+            )}
+          </div>
+        )}
+      </div>
 
       <button
         onClick={handleSubmit}

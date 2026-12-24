@@ -16,6 +16,9 @@ import { generateEtsySeo } from '@/lib/ai-seo';
 import { removeBackground } from '@/lib/photoroom';
 import { upscaleToJpeg, buildBaseNameFromTitle } from '@/lib/image-upscaler';
 import { rewritePdfDownloadLink } from '@/lib/pdf-rewrite';
+import { kapakYap } from '@/lib/kapak';
+import { kapakIcinSec } from '@/lib/kapak-sec';
+import { taslakKilitle, taslakSonuc } from '@/lib/uret';
 import {
   createDraftListing,
   uploadListingImage,
@@ -201,7 +204,8 @@ export async function POST(req: Request) {
   const url = new URL(req.url);
   const adminKey = url.searchParams.get('key');
   const isOldKey = process.env.CRON_SECRET && adminKey === process.env.CRON_SECRET;
-  const isNewPassword = adminKey === ADMIN_PASSWORD;
+  const isNewPassword =
+    adminKey === ADMIN_PASSWORD || (!!process.env.ADMIN_PASSWORD && adminKey === process.env.ADMIN_PASSWORD);
   if (!isOldKey && !isNewPassword) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -213,6 +217,11 @@ export async function POST(req: Request) {
   let productType: 'auto' | 'line_art' = 'auto';
   let categoryMode: 'clipart' | 'digital_prints' = 'clipart';
   let jobId = '';
+  let neonKapak = false;
+  let kapakSatir1 = '';
+  let kapakSatir2 = '';
+  let kapakFileId = '';
+  let uretSetId = '';
   try {
     const bodyJson = await req.json();
     driveUrl = bodyJson.driveUrl || '';
@@ -222,11 +231,21 @@ export async function POST(req: Request) {
     productType = bodyJson.productType === 'line_art' ? 'line_art' : 'auto';
     categoryMode = bodyJson.categoryMode === 'digital_prints' ? 'digital_prints' : 'clipart';
     jobId = typeof bodyJson.jobId === 'string' ? bodyJson.jobId.slice(0, 60) : '';
+    neonKapak = bodyJson.neonKapak === true;
+    kapakSatir1 = String(bodyJson.kapakSatir1 || '').slice(0, 18);
+    kapakSatir2 = String(bodyJson.kapakSatir2 || '').slice(0, 18);
+    kapakFileId = /^[a-zA-Z0-9_-]+$/.test(String(bodyJson.kapakFileId || '')) ? String(bodyJson.kapakFileId) : '';
+    uretSetId = /^uret_set_\d+$/.test(String(bodyJson.uretSetId || '')) ? String(bodyJson.uretSetId) : '';
   } catch (e) {
     return NextResponse.json({ error: 'driveUrl gerekli' }, { status: 400 });
   }
   if (!driveUrl) {
     return NextResponse.json({ error: 'driveUrl bos' }, { status: 400 });
+  }
+
+  // Otomatik setlerde ayni set icin iki taslak acilmasin
+  if (uretSetId && !(await taslakKilitle(uretSetId))) {
+    return NextResponse.json({ error: 'Bu set icin taslak zaten aciliyor ya da set hazir degil' }, { status: 409 });
   }
 
   const db = supabaseAdmin();
@@ -295,6 +314,7 @@ export async function POST(req: Request) {
       clearInterval(heartbeat);
       flushEnabled = false;
       await writeJob({ status: 'error', error: 'Klasorde resim bulunamadi. Herkese acik mi?' });
+      if (uretSetId) await taslakSonuc(uretSetId, null, '', 'Klasorde resim bulunamadi');
       return NextResponse.json(
         { error: 'Klasorde resim bulunamadi. Herkese acik mi?', steps },
         { status: 400 }
@@ -328,6 +348,7 @@ export async function POST(req: Request) {
       clearInterval(heartbeat);
       flushEnabled = false;
       await writeJob({ status: 'error', error: 'Resimler analiz edilemedi.' });
+      if (uretSetId) await taslakSonuc(uretSetId, null, '', 'Resimler analiz edilemedi');
       return NextResponse.json(
         { error: 'Resimler analiz edilemedi.', steps },
         { status: 400 }
@@ -515,6 +536,43 @@ export async function POST(req: Request) {
       }
     }
 
+    // ===== NEON KAPAK (mockup) - hata olursa taslak yine de acilir =====
+    let kapakBuf: Buffer | null = null;
+    if (kapakFileId) {
+      try {
+        kapakBuf = await downloadDriveFile(kapakFileId);
+        await sharp(kapakBuf).metadata();
+        log('[' + elapsed() + '] Hazir kapak indirildi');
+      } catch (e: any) {
+        kapakBuf = null;
+        log('Kapak indirme HATASI: ' + (e.message || 'bilinmeyen').slice(0, 150));
+      }
+    } else if (neonKapak) {
+      try {
+        const adaylar = validBuffers.slice(0, 36).map((v) => v.buf);
+        const secim = await kapakIcinSec(adaylar, descs[0]);
+        kapakBuf = await kapakYap({
+          resimler: secim.sira.map((i) => adaylar[i]),
+          satir1: kapakSatir1 || secim.satir1,
+          satir2: kapakSatir1 ? kapakSatir2 : secim.satir2,
+          adet: folder.imageCount,
+          format: finalHasPngSubfolder ? 'PNG' : 'JPG',
+          marka: shopLabel,
+        });
+        log('[' + elapsed() + '] Neon kapak yapildi: ' + (kapakSatir1 || secim.satir1));
+        try {
+          const kk = await oauthCreateOrGetSubfolder(folder.folderId, 'Mockup');
+          await oauthUploadFileToDrive(kk, 'kapak.jpg', kapakBuf, 'image/jpeg');
+          log('[' + elapsed() + '] Kapak Drive Mockup klasorune kondu');
+        } catch (e: any) {
+          log('Kapak Drive HATASI: ' + (e.message || 'bilinmeyen').slice(0, 150));
+        }
+      } catch (e: any) {
+        kapakBuf = null;
+        log('Neon kapak HATASI: ' + (e.message || 'bilinmeyen').slice(0, 150));
+      }
+    }
+
     const taxonomyId = await taxonomyPromise;
     if (!taxonomyId) {
       throw new Error('Taxonomy alinamadi (' + catLabel + ')');
@@ -580,6 +638,20 @@ export async function POST(req: Request) {
     // ===== ETSY RESIM UPLOAD - SIRALI (Etsy listing'i kilitler) =====
     log('[' + elapsed() + '] Etsy resim upload basliyor sirali (' + top10.length + ' resim)');
 
+    // Kapak varsa 1. sirada, diger resimler bir kayar
+    let kayma = 0;
+    if (kapakBuf) {
+      const kr = await uploadListingImageWithRetry(
+        listingId, kapakBuf, 1, (seo.altBase + ' clipart set cover preview').slice(0, 250), shopKey, 3
+      );
+      if (kr.success) {
+        kayma = 1;
+        log('[' + elapsed() + '] Kapak 1. resim olarak yuklendi');
+      } else {
+        log('Kapak yukleme HATASI: ' + kr.error);
+      }
+    }
+
     let etsyImgSuccess = 0;
     let etsyImgFail = 0;
     const etsyErrors: string[] = [];
@@ -608,7 +680,7 @@ export async function POST(req: Request) {
       }
 
       const alt = buildAltText(seo.altBase, i + 1, top10.length);
-      const result = await uploadListingImageWithRetry(listingId, buf, i + 1, alt, shopKey, 3);
+      const result = await uploadListingImageWithRetry(listingId, buf, i + 1 + kayma, alt, shopKey, 3);
 
       if (result.success) {
         etsyImgSuccess++;
@@ -632,7 +704,7 @@ export async function POST(req: Request) {
     const bonusRes = await bonusPromise;
     if (bonusRes.ok) {
       const bonusAlt = '100 plus bonus pack included free gift watercolor clipart designs';
-      const bonusResult = await uploadListingImageWithRetry(listingId, bonusRes.buf, 11, bonusAlt, shopKey, 3);
+      const bonusResult = await uploadListingImageWithRetry(listingId, bonusRes.buf, 11 + kayma, bonusAlt, shopKey, 3);
       if (bonusResult.success) {
         log('[' + elapsed() + '] 11. resim (Bonus Pack) yuklendi');
       } else {
@@ -701,11 +773,13 @@ export async function POST(req: Request) {
     };
 
     await writeJob({ status: 'done', result: payload });
+    if (uretSetId) await taslakSonuc(uretSetId, listingId, payload.etsyEditUrl, null);
     return NextResponse.json(payload);
   } catch (err: any) {
     clearInterval(heartbeat);
     flushEnabled = false;
     await writeJob({ status: 'error', error: err.message });
+    if (uretSetId) await taslakSonuc(uretSetId, null, '', err.message).catch(() => {});
     return NextResponse.json({ error: err.message, steps }, { status: 500 });
   }
 }

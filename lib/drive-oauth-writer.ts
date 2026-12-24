@@ -108,3 +108,52 @@ export async function oauthMoveFile(fileId: string, fromParentId: string, toPare
     fields: 'id, parents',
   });
 }
+
+/**
+ * Uygulamanin kendi klasorunu acar (parentId yoksa Drive ana dizininde).
+ * drive.file izni yeterli: klasoru acan uygulama oldugu icin icine yazabilir.
+ */
+export async function oauthKlasorAc(ad: string, parentId?: string): Promise<string> {
+  const drive = getDrive();
+  const res = await drive.files.create({
+    requestBody: {
+      name: ad.replace(/[\\/:*?"<>|]/g, '-').slice(0, 200),
+      mimeType: 'application/vnd.google-apps.folder',
+      ...(parentId ? { parents: [parentId] } : {}),
+    },
+    fields: 'id',
+  });
+  if (!res.data.id) throw new Error('Drive klasoru acilamadi: ' + ad);
+  return res.data.id;
+}
+
+/**
+ * Klasoru linki olan herkese okunur yapar (alicinin indirme linki icin sart)
+ * ve servis hesabina duzenleme izni verir (klasor adi / Low Quality tasima icin).
+ */
+export async function oauthKlasorPaylas(folderId: string): Promise<void> {
+  const drive = getDrive();
+  await drive.permissions.create({
+    fileId: folderId,
+    requestBody: { role: 'reader', type: 'anyone' },
+  });
+  const servis = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  if (servis) {
+    await drive.permissions.create({
+      fileId: folderId,
+      sendNotificationEmail: false,
+      requestBody: { role: 'writer', type: 'user', emailAddress: servis },
+    });
+  }
+}
+
+/** Klasor hala duruyor mu (silinmis ya da cope atilmis olabilir). */
+export async function oauthKlasorVarMi(folderId: string): Promise<boolean> {
+  try {
+    const res = await getDrive().files.get({ fileId: folderId, fields: 'id, trashed' });
+    return !!res.data.id && !res.data.trashed;
+  } catch (e: any) {
+    if (e && (e.code === 404 || e.status === 404)) return false;
+    throw e;
+  }
+}

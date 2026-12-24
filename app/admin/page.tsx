@@ -28,10 +28,16 @@ export default function AdminHome() {
 
   const cards = [
     {
+      href: '/admin/uret',
+      icon: '✨',
+      title: 'Otomatik Set Uretimi',
+      desc: 'Konu sec > 35 resim ciz > neon kapak > Drive > Etsy taslagi.',
+    },
+    {
       href: '/admin/etsy',
       icon: '📦',
       title: 'Etsy Draft Olustur',
-      desc: 'Drive klasoru > listing. PNG ve upscale secenekleriyle.',
+      desc: 'Drive klasoru > listing. Neon kapak, PNG ve upscale secenekleriyle.',
     },
     {
       href: '/admin/doctor',
