@@ -51,6 +51,7 @@ export interface Ayar {
   hedefId: string;
   hedefAd: string;
   claudeBakiye?: { tutar: number; tarih: string } | null;
+  falBakiye?: { tutar: number; tarih: string } | null;
 }
 
 export interface Konu {

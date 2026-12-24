@@ -72,10 +72,12 @@ function gunBasi(): number {
   return Math.floor((Date.now() + uc) / 86400000) * 86400000 - uc;
 }
 
-export async function krediOzeti(claudeBakiye: { tutar: number; tarih: string } | null) {
+type Bakiye = { tutar: number; tarih: string } | null;
+
+export async function krediOzeti(claudeBakiye: Bakiye, falGirilen: Bakiye = null) {
   const otuz = Date.now() - 30 * 86400000;
-  const girilen = claudeBakiye ? new Date(claudeBakiye.tarih).getTime() : Infinity;
-  const [satirlar, fal] = await Promise.all([defter(new Date(Math.min(otuz, girilen))), falBakiye()]);
+  const an = (b: Bakiye) => (b ? new Date(b.tarih).getTime() : Infinity);
+  const [satirlar, fal] = await Promise.all([defter(new Date(Math.min(otuz, an(claudeBakiye), an(falGirilen)))), falBakiye()]);
   const bugun = gunBasi();
   const topla = (l: Satir[]) => l.reduce((t, x) => t + x.usd, 0);
   const servis = (ad: Servis) => {
@@ -92,14 +94,16 @@ export async function krediOzeti(claudeBakiye: { tutar: number; tarih: string } 
       isler: Object.entries(isler).map(([ad, v]) => ({ ad, ...v })).sort((a, b) => b.usd - a.usd),
     };
   };
+  // Elle yazilan tutardan, o andan sonraki harcamayi duser
+  const dus = (ad: Servis, b: Bakiye) =>
+    b ? Math.max(0, b.tutar - topla(satirlar.filter((x) => x.servis === ad && x.zaman >= an(b)))) : null;
+  const gercek = fal.kalan !== null; // yonetici anahtari varsa fal.ai'nin kendi rakami
   return {
-    fal: { ...servis('fal'), ...fal },
+    fal: { ...servis('fal'), kalan: gercek ? fal.kalan : dus('fal', falGirilen), gercek },
     claude: {
       ...servis('claude'),
-      kalan: claudeBakiye
-        ? Math.max(0, claudeBakiye.tutar - topla(satirlar.filter((x) => x.servis === 'claude' && x.zaman >= girilen)))
-        : null,
-      girildi: claudeBakiye?.tarih || '',
+      kalan: dus('claude', claudeBakiye),
+      gercek: false,
     },
   };
 }

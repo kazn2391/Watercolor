@@ -37,7 +37,7 @@ export default function UretSayfasi() {
   const [s1, setS1] = useState('');
   const [s2, setS2] = useState('');
   const [kredi, setKredi] = useState<any>(null);
-  const [bakiyeGir, setBakiyeGir] = useState('');
+  const [bakiyeGir, setBakiyeGir] = useState<Record<string, string>>({});
   const acikRef = useRef('');
   acikRef.current = acik;
 
@@ -207,9 +207,9 @@ export default function UretSayfasi() {
               return (
                 <div key={id} style={{ background: az ? '#ffe4e4' : '#f9f5ef', borderRadius: 10, padding: 14 }}>
                   <div style={{ fontSize: 14, color: '#555' }}><b style={{ color: '#1c1613' }}>{ad}</b> · {ne}</div>
-                  <div style={{ fontSize: 26, fontWeight: 700, margin: '4px 0' }}>{k.kalan === null ? '—' : (id === 'claude' ? '≈ ' : '') + para(k.kalan)}</div>
+                  <div style={{ fontSize: 26, fontWeight: 700, margin: '4px 0' }}>{k.kalan === null ? '—' : (k.gercek ? '' : '≈ ') + para(k.kalan)}</div>
                   <div style={{ fontSize: 13, color: az ? '#a00' : '#666' }}>
-                    {az ? 'Bitmek üzere, yükleme yap' : k.kalan !== null ? 'kaldı' : id === 'fal' ? (k.neden === 'anahtar' ? 'Kalanı görmek için Vercel’e FAL_ADMIN_KEY ekle' : k.neden) : 'Kalan krediyi aşağıya bir kez yaz'}
+                    {az ? 'Bitmek üzere, yükleme yap' : k.kalan !== null ? 'kaldı' : 'Kalan krediyi aşağıya bir kez yaz'}
                   </div>
                   <div style={{ fontSize: 14, marginTop: 10 }}>Bugün: <b>≈ {para(k.bugun)}</b><br />Son 30 gün: <b>≈ {para(k.ay)}</b></div>
                   {k.isler.length > 0 && (
@@ -218,10 +218,10 @@ export default function UretSayfasi() {
                       {k.isler.map((i: any) => <div key={i.ad} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}><span>{i.ad} ({i.adet})</span><span>{para(i.usd)}</span></div>)}
                     </details>
                   )}
-                  {id === 'claude' && (
+                  {!k.gercek && (
                     <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                      <input id="claude-bakiye" aria-label="Claude kalan kredi, dolar" inputMode="decimal" placeholder="Kalan, örnek 9.50" value={bakiyeGir} onChange={(e) => setBakiyeGir(e.target.value)} style={{ ...girdi, marginBottom: 0, minWidth: 0, flex: 1 }} />
-                      <button style={dugme()} disabled={!!is || !bakiyeGir.trim()} onClick={() => yap('bakiye', { is: 'claude_bakiye', tutar: bakiyeGir.replace(',', '.').replace('$', '').trim() }, (d) => { setKredi(d.kredi); setBakiyeGir(''); })}>Kaydet</button>
+                      <input id={id + '-bakiye'} aria-label={ad + ' kalan kredi, dolar'} inputMode="decimal" placeholder="Kalan, örnek 9.50" value={bakiyeGir[id] || ''} onChange={(e) => setBakiyeGir({ ...bakiyeGir, [id]: e.target.value })} style={{ ...girdi, marginBottom: 0, minWidth: 0, flex: 1 }} />
+                      <button style={dugme()} disabled={!!is || !(bakiyeGir[id] || '').trim()} onClick={() => yap('bakiye', { is: 'bakiye', servis: id, tutar: bakiyeGir[id].replace(',', '.').replace('$', '').trim() }, (d) => { setKredi(d.kredi); setBakiyeGir({ ...bakiyeGir, [id]: '' }); })}>Kaydet</button>
                     </div>
                   )}
                   <a href={link} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', fontSize: 14, padding: '10px 0 2px' }}>Kredi yükle</a>

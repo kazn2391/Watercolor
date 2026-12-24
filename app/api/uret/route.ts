@@ -139,14 +139,17 @@ export async function POST(req: Request) {
         await taslakSifirla(g.setId);
         return NextResponse.json({ ok: true });
 
-      case 'kredi':
-        return NextResponse.json({ kredi: await krediOzeti((await ayarOku()).claudeBakiye || null) });
+      case 'kredi': {
+        const a = await ayarOku();
+        return NextResponse.json({ kredi: await krediOzeti(a.claudeBakiye || null, a.falBakiye || null) });
+      }
 
-      case 'claude_bakiye': {
+      case 'bakiye': {
         const tutar = Number(g.tutar);
-        if (!Number.isFinite(tutar) || tutar < 0 || tutar > 100000) return hata('Tutari rakamla yaz, ornek: 9.50');
-        const a = await ayarYaz({ claudeBakiye: { tutar, tarih: new Date().toISOString() } });
-        return NextResponse.json({ kredi: await krediOzeti(a.claudeBakiye || null) });
+        if (g.tutar === '' || !Number.isFinite(tutar) || tutar < 0 || tutar > 100000) return hata('Tutari rakamla yaz, ornek: 9.50');
+        const yeni = { tutar, tarih: new Date().toISOString() };
+        const a = await ayarYaz(g.servis === 'fal' ? { falBakiye: yeni } : { claudeBakiye: yeni });
+        return NextResponse.json({ kredi: await krediOzeti(a.claudeBakiye || null, a.falBakiye || null) });
       }
 
       case 'hedef': {
