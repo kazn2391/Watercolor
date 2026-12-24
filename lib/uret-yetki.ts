@@ -28,3 +28,9 @@ export function webhookImza(setId: string, no: number): string {
   if (!gizli) throw new Error('FAL_KEY yok');
   return crypto.createHmac('sha256', gizli).update(setId + '|' + no).digest('hex').slice(0, 40);
 }
+
+export function imzaDogru(setId: string, no: number, imza: string): boolean {
+  if (!process.env.FAL_KEY) return false;
+  const dogru = webhookImza(setId, no);
+  return imza.length === dogru.length && crypto.timingSafeEqual(Buffer.from(imza), Buffer.from(dogru));
+}

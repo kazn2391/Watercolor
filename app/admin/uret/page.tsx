@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
 const DURUM: Record<string, string> = {
-  plan: 'Sahneler yazılıyor', ilk: 'Karakter çiziliyor', ciziliyor: 'Resimler çiziliyor',
-  kapak: 'En iyiler seçiliyor, kapak ve Drive hazırlanıyor', hazir: 'Hazır, kontrolünü bekliyor',
-  taslak: 'Etsy taslağı açılıyor (4-5 dakika)', bitti: 'Etsy taslağı açıldı', hata: 'Hata',
+  plan: 'Sahneler yazılıyor', ciziliyor: 'Resimler çiziliyor',
+  kapak: 'En iyiler seçiliyor, kapak ve Drive hazırlanıyor', hazir: 'Hazır, kontrolünü bekliyor', hazirlik: 'Resimler büyütülüyor, PNG yapılıyor',
+  taslak: 'Resimler büyütülüyor ve Etsy taslağı açılıyor (4-5 dakika)', bitti: 'Etsy taslağı açıldı', hata: 'Hata',
 };
-const MESGUL = ['plan', 'ilk', 'ciziliyor', 'kapak', 'taslak'];
+const MESGUL = ['plan', 'ciziliyor', 'kapak', 'hazirlik', 'taslak'];
 
 const kart: React.CSSProperties = { background: 'white', borderRadius: 14, padding: 16, marginBottom: 14, border: '1px solid #e8e0d5' };
 const dugme = (renk = '#0b0b0b', yazi = 'white'): React.CSSProperties => ({
@@ -20,28 +20,6 @@ const YESIL = '#c3ff4d';
 
 const resimAdres = (r: any) => (r.driveId ? 'https://drive.google.com/thumbnail?id=' + r.driveId + '&sz=w500' : r.url);
 
-/** Telefondaki resmi 1024 piksele kucultup JPG yapar. */
-function kucult(f: File): Promise<string> {
-  return new Promise((ok, red) => {
-    const u = URL.createObjectURL(f);
-    const im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, 1024 / Math.max(im.width, im.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(im.width * k);
-      c.height = Math.round(im.height * k);
-      const x = c.getContext('2d')!;
-      x.fillStyle = '#fff';
-      x.fillRect(0, 0, c.width, c.height);
-      x.drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(u);
-      ok(c.toDataURL('image/jpeg', 0.9));
-    };
-    im.onerror = () => { URL.revokeObjectURL(u); red(new Error('Resim açılamadı')); };
-    im.src = u;
-  });
-}
-
 export default function UretSayfasi() {
   const [pw, setPw] = useState('');
   const [girdiPw, setGirdiPw] = useState('');
@@ -51,8 +29,8 @@ export default function UretSayfasi() {
   const [is, setIs] = useState('');
   const [yeniKonu, setYeniKonu] = useState('');
   const [yeniTarz, setYeniTarz] = useState('suluboya');
-  const [yeniModel, setYeniModel] = useState('zimage');
-  const [referans, setReferans] = useState('');
+  const [yeniModel, setYeniModel] = useState('farkli');
+  const [hedefLink, setHedefLink] = useState('');
   const [secili, setSecili] = useState<number | null>(null);
   const [kapakSira, setKapakSira] = useState<number[] | null>(null);
   const [s1, setS1] = useState('');
@@ -220,18 +198,18 @@ export default function UretSayfasi() {
             <b>{k.ad}</b> {k.durum === 'onayli' && <span style={{ background: YESIL, borderRadius: 6, padding: '1px 7px', fontSize: 12 }}>onaylı</span>}
             <div style={{ fontSize: 14, color: '#555', margin: '4px 0' }}>{k.neden}</div>
             <div style={{ fontSize: 13, color: '#888', marginBottom: 8 }}>
-              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.model === 'gpt' ? 'Tek karakter, GPT Image (set yaklaşık 77 sent)' : 'Farklı karakterler, Z-Image (set yaklaşık 29 sent)'}
+              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {(k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id, referans }, (d) => { setiAc(d.setId); setReferans(''); })}>35 resim çiz</button>
-              <button style={dugme('#eee', '#222')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id, deneme: true, referans }, (d) => setiAc(d.setId))}>3’lük deneme</button>
+              <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id }, (d) => setiAc(d.setId))}>35 resim çiz</button>
+              <button style={dugme('#eee', '#222')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id, deneme: true }, (d) => setiAc(d.setId))}>3’lük deneme</button>
               {k.durum === 'bekliyor' && <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('onay', { is: 'konu_durum', id: k.id, durum: 'onayli' })}>Onayla</button>}
               <button style={dugme('#fff', '#a33')} disabled={!!is} onClick={() => yap('red', { is: 'konu_durum', id: k.id, durum: 'red' })}>Çıkar</button>
             </div>
           </div>
         ))}
         <details style={{ borderTop: '1px solid #eee', paddingTop: 12 }}>
-          <summary style={{ cursor: 'pointer', fontWeight: 700, minHeight: 30 }}>Kendi konumu ekle, referans resim ver</summary>
+          <summary style={{ cursor: 'pointer', fontWeight: 700, minHeight: 30 }}>Kendi konumu ekle</summary>
           <div style={{ marginTop: 10 }}>
             <input id="yeni-konu" aria-label="Konu" placeholder="Örnek: kapı arkasından bakan şaşkın hayvanlar" value={yeniKonu} onChange={(e) => setYeniKonu(e.target.value)} style={girdi} />
             <select id="yeni-tarz" aria-label="Tarz" value={yeniTarz} onChange={(e) => setYeniTarz(e.target.value)} style={girdi}>
@@ -239,25 +217,10 @@ export default function UretSayfasi() {
               <option value="murekkep">Siyah mürekkep</option>
             </select>
             <select id="yeni-model" aria-label="Karakter" value={yeniModel} onChange={(e) => setYeniModel(e.target.value)} style={girdi}>
-              <option value="zimage">Her resimde farklı karakter</option>
-              <option value="gpt">30 resimde aynı karakter</option>
+              <option value="farkli">Her resimde farklı karakter</option>
+              <option value="tek">30 resimde aynı karakter</option>
             </select>
-            <button style={dugme()} disabled={!!is || !yeniKonu.trim()} onClick={() => yap('ekle', { is: 'konu_ekle', ad: yeniKonu, tarz: yeniTarz, model: yeniModel }, () => setYeniKonu(''))}>Konuyu ekle</button>
-            <div style={{ marginTop: 14 }}>
-              <label htmlFor="ref" style={{ fontSize: 14, display: 'block', marginBottom: 6 }}>Referans resim (kendi çizimin olsun). Sonra çizeceğin sette kullanılır:</label>
-              <input id="ref" type="file" accept="image/*" style={{ fontSize: 15 }} onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                try { setReferans(await kucult(f)); setMesaj('Referans hazır. Şimdi bir konuda çizime bas.'); } catch (h: any) { setMesaj(h.message); }
-              }} />
-              {referans && (
-                <div style={{ marginTop: 8, display: 'flex', gap: 10, alignItems: 'center' }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={referans} alt="Referans" style={{ width: 80, borderRadius: 8 }} />
-                  <button style={dugme('#eee', '#222')} onClick={() => setReferans('')}>Kaldır</button>
-                </div>
-              )}
-            </div>
+            <button style={dugme()} disabled={!!is || !yeniKonu.trim()} onClick={() => yap('ekle', { is: 'konu_ekle', ad: yeniKonu, tarz: yeniTarz, tek: yeniModel === 'tek' }, () => setYeniKonu(''))}>Konuyu ekle</button>
           </div>
         </details>
       </section>
@@ -268,7 +231,7 @@ export default function UretSayfasi() {
         {v.setler.map((s: any) => (
           <div key={s.id} style={{ borderTop: '1px solid #eee' }}>
             <button onClick={() => setiAc(s.id)} aria-expanded={acik === s.id} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '14px 0', fontSize: 15, color: 'inherit' }}>
-              <b>{s.ad}</b> <span style={{ color: '#888' }}>{s.adet < 10 ? '(deneme)' : ''}</span>
+              <b>{s.numara ? s.numara + ' · ' : ''}{s.ad}</b> <span style={{ color: '#888' }}>{s.adet < 10 ? '(deneme)' : ''}</span>
               <div style={{ fontSize: 13, color: s.status === 'hata' ? '#c00' : '#666', marginTop: 3 }}>{DURUM[s.status] || s.status}{s.error ? ': ' + s.error : ''}</div>
             </button>
             {acik === s.id && (
@@ -321,7 +284,7 @@ export default function UretSayfasi() {
                   {s.klasorId && <a href={'https://drive.google.com/drive/folders/' + s.klasorId} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#eee', '#222'), textDecoration: 'none' }}>Drive’da aç</a>}
                   {s.status === 'hazir' && s.adet >= 10 && <button style={dugme('#1b7f3b')} disabled={!!is || mesgul || !!s.kapakEski} onClick={taslakAc}>Etsy taslağı aç</button>}
                   {s.status === 'hazir' && s.adet < 10 && !a.denemeOnay && <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('ayar', { is: 'ayar', denemeOnay: true })}>Denemeyi beğendim</button>}
-                  {s.status === 'taslak' && Date.now() - new Date(s.updatedAt).getTime() > 8 * 60000 && (
+                  {(s.status === 'taslak' || s.status === 'hazirlik') && Date.now() - new Date(s.updatedAt).getTime() > 8 * 60000 && (
                     <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('sifir', { is: 'taslak_sifirla', setId: s.id }, () => setMesaj('Tekrar denemeden önce Etsy taslaklarına bak, yarım bir taslak kalmış olabilir.'))}>Takıldı, tekrar aç</button>
                   )}
                   {s.etsyUrl && <a href={s.etsyUrl} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#1b7f3b'), textDecoration: 'none' }}>Etsy’de kontrol et ve yayınla</a>}
@@ -349,11 +312,19 @@ export default function UretSayfasi() {
         </label>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
           <input type="checkbox" checked={a.upscale} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', upscale: e.target.checked })} style={{ width: 22, height: 22 }} />
-          4032 piksele büyüt (PNG ile birlikte süre sınırına yaklaşır)
+          4032 piksele büyüt (1024 çizilir, taslaktan önce büyütülür)
         </label>
-        <label htmlFor="klasor-no" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Sıradaki klasör numarası (boş kalabilir)</label>
-        <input id="klasor-no" key={String(a.sonrakiNo)} type="number" inputMode="numeric" defaultValue={a.sonrakiNo ?? ''} style={{ ...girdi, marginTop: 4 }}
-          onBlur={(e) => { const n = e.target.value ? Number(e.target.value) : null; if (n !== a.sonrakiNo) yap('ayar', { is: 'ayar', sonrakiNo: n }); }} />
+        <label htmlFor="klasor-no" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Sıradaki klasör numarası (dolu numaraları atlar)</label>
+        <input id="klasor-no" key={String(a.sonrakiNo)} type="number" inputMode="numeric" defaultValue={a.sonrakiNo ?? 2001} style={{ ...girdi, marginTop: 4 }}
+          onBlur={(e) => { const n = e.target.value ? Number(e.target.value) : null; if (n !== (a.sonrakiNo ?? 2001)) yap('ayar', { is: 'ayar', sonrakiNo: n }); }} />
+        <div style={{ fontSize: 14, marginTop: 8 }}>
+          Drive’da kayıt yeri: <b>{a.hedefAd || 'henüz aranmadı'}</b>
+          {a.hedefId && <> · <a href={'https://drive.google.com/drive/folders/' + a.hedefId} target="_blank" rel="noopener noreferrer">aç</a></>}
+        </div>
+        <input id="hedef-link" aria-label="Drive klasör linki" placeholder="Yanlışsa klasörün linkini yapıştır" value={hedefLink} onChange={(e) => setHedefLink(e.target.value)} style={{ ...girdi, marginTop: 8 }} />
+        <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('hedef', { is: 'hedef', link: hedefLink }, (d) => { setHedefLink(''); setMesaj('Kayıt yeri: ' + d.hedef.ad); })}>
+          {is === 'hedef' ? 'Drive’a bakılıyor…' : hedefLink ? 'Bu klasörü kullan' : 'Klasörü kendin bul'}
+        </button>
       </section>
     </div>
   );

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ayarOku, konularOku, konularYaz, konuSec, setAc, setCiz, setleriOku, CIZILEN } from '@/lib/uret';
+import { ayarOku, konularOku, konularYaz, konuSec, setAc, setCiz, setleriOku, hazirlikCalistir, CIZILEN } from '@/lib/uret';
 import { POST as taslakAc } from '@/app/api/etsy/create-draft/route';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +34,14 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
       let yeniKonu = 0;
       if (!bekleyenVar && onayli.length - baslayan.length < 2) yeniKonu = (await konuSec()).length;
       return NextResponse.json({ baslayan, yeniKonu });
+    }
+
+    // Taslaktan once resimleri buyutur, PNG yapar
+    if (params.is === 'hazirla1' || (params.is === 'hazirla2' && ayar.gunluk === 2)) {
+      const hazir = (await setleriOku(20)).reverse().filter((x) => x.status === 'hazir' && x.result.adet >= 10 && !x.result.kapakEski);
+      const s = hazir[params.is === 'hazirla1' ? 0 : 1];
+      if (!s) return NextResponse.json({ atlandi: 'hazir set yok' });
+      return NextResponse.json({ set: s.result.ad, sonuc: await hazirlikCalistir(s.id, 240000) });
     }
 
     if (params.is === 'taslak1' || (params.is === 'taslak2' && ayar.gunluk === 2)) {

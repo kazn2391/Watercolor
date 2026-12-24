@@ -157,3 +157,18 @@ export async function oauthKlasorVarMi(folderId: string): Promise<boolean> {
     throw e;
   }
 }
+
+/** Uygulamanin yukledigi dosyayi indirir. */
+export async function oauthDosyaIndir(fileId: string): Promise<Buffer> {
+  const res = await getDrive().files.get({ fileId, alt: 'media' }, { responseType: 'arraybuffer' });
+  return Buffer.from(res.data as any);
+}
+
+/** Dosyanin icerigini degistirir; adi, yeri ve linki ayni kalir. */
+export async function oauthDosyaDegistir(fileId: string, veri: Buffer, mimeType: string): Promise<void> {
+  await getDrive().files.update({ fileId, media: { mimeType, body: Readable.from(veri) }, fields: 'id' });
+}
+
+export async function oauthAdDegistir(fileId: string, ad: string): Promise<void> {
+  await getDrive().files.update({ fileId, requestBody: { name: ad.replace(/[\\/:*?"<>|]/g, '-').slice(0, 240) }, fields: 'id' });
+}

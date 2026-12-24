@@ -1,3 +1,6 @@
+import { oauthDosyaIndir } from './drive-oauth-writer';
+import { serviceDosyaIndir } from './drive-writer';
+
 export interface DriveFile {
   id: string;
   name: string;
@@ -110,12 +113,37 @@ export async function readDriveFolder(folderUrl: string): Promise<DriveFolderCon
   return { folderId, files, images, hasPdf, hasPng, hasJpg, hasPngSubfolder, imageCount: images.length };
 }
 
-export async function downloadDriveFile(fileId: string): Promise<Buffer> {
+async function herkeseAcikIndir(fileId: string): Promise<Buffer> {
   const url = 'https://drive.google.com/uc?export=download&id=' + fileId;
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (!res.ok) throw new Error('Dosya indirilemedi: ' + fileId);
-  const ab = await res.arrayBuffer();
-  return Buffer.from(ab);
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, cache: 'no-store' });
+  if (!res.ok) throw new Error('acik link ' + res.status);
+  // Google bazen dosya yerine uyari/giris sayfasi donduruyor, bunu resim sanma
+  if ((res.headers.get('content-type') || '').includes('text/html')) throw new Error('acik link dosya yerine sayfa dondurdu');
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/**
+ * Drive dosyasini indirir. Bir yol calismazsa digerini dener:
+ * acik link, uygulama izni, servis hesabi. ilkUygulama: kendi yukledigimiz dosyalar icin.
+ */
+export async function downloadDriveFile(fileId: string, ilkUygulama: boolean = false): Promise<Buffer> {
+  const yollar: [string, (id: string) => Promise<Buffer>][] = [
+    ['acik link', herkeseAcikIndir],
+    ['uygulama', oauthDosyaIndir],
+    ['servis', serviceDosyaIndir],
+  ];
+  if (ilkUygulama) yollar.unshift(yollar.splice(1, 1)[0]);
+  const hatalar: string[] = [];
+  for (const [ad, yol] of yollar) {
+    try {
+      const b = await yol(fileId);
+      if (b.length > 0) return b;
+      hatalar.push(ad + ': bos dosya');
+    } catch (e: any) {
+      hatalar.push(ad + ': ' + String(e.message || e).slice(0, 70));
+    }
+  }
+  throw new Error('Drive dosyasi indirilemedi (' + hatalar.join(' | ') + ')');
 }
 
 export async function getDriveThumbnail(fileId: string): Promise<string> {

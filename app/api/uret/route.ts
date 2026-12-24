@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
-import { supabaseAdmin } from '@/lib/supabase';
+import { extractFolderId } from '@/lib/drive-reader';
 import { yetkiHatasi } from '@/lib/uret-yetki';
 import {
   CIZILEN,
@@ -18,6 +18,8 @@ import {
   yedekleDegistir,
   takilanlariSor,
   taslakSifirla,
+  hedefBul,
+  hedefElle,
   yasakMi,
   type Konu,
 } from '@/lib/uret';
@@ -38,7 +40,7 @@ export async function GET(req: Request) {
     if (setMi(setId)) {
       resimler = await resimleriOku(setId);
       const s = setler.find((x) => x.id === setId);
-      if (s && (s.status === 'ilk' || s.status === 'ciziliyor')) {
+      if (s && s.status === 'ciziliyor') {
         waitUntil(takilanlariSor(setId).catch((e) => console.error('[uret] sorgu', e)));
       }
     }
@@ -58,17 +60,6 @@ export async function GET(req: Request) {
   } catch (e: any) {
     return hata(e.message, 500);
   }
-}
-
-/** Kullanicinin referans resmini herkese acik kovaya koyar, fal.ai oradan okur. */
-async function referansKoy(b64: string): Promise<string> {
-  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(b64);
-  if (!m || m[1].length > 2_500_000) throw new Error('Referans resim okunamadi ya da cok buyuk');
-  const kova = supabaseAdmin().storage.from('etsy-videos');
-  const yol = 'uret-referans/' + Date.now() + '.jpg';
-  const { error } = await kova.upload(yol, Buffer.from(m[1], 'base64'), { contentType: 'image/jpeg' });
-  if (error) throw new Error('Referans yuklenemedi: ' + error.message);
-  return kova.getPublicUrl(yol).data.publicUrl;
 }
 
 export async function POST(req: Request) {
@@ -99,7 +90,7 @@ export async function POST(req: Request) {
         const k: Konu = {
           id: Date.now().toString(36) + '_e', ad, tarif, satir1: '', satir2: '',
           neden: 'Sen ekledin', tarz: g.tarz === 'murekkep' ? 'murekkep' : 'suluboya',
-          model: g.model === 'gpt' ? 'gpt' : 'zimage', durum: 'onayli',
+          model: 'zimage', tek: g.tek === true, durum: 'onayli',
         };
         v.konular.unshift(k);
         await konularYaz({ tarih: v.tarih, konular: v.konular });
@@ -111,8 +102,7 @@ export async function POST(req: Request) {
         const k = v.konular.find((x) => x.id === g.konuId);
         if (!k) return hata('Konu bulunamadi');
         const deneme = g.deneme === true;
-        const ref = g.referans ? await referansKoy(String(g.referans)) : '';
-        const setId = await setAc(k, deneme ? 3 : CIZILEN, ref);
+        const setId = await setAc(k, deneme ? 3 : CIZILEN);
         if (!deneme) {
           k.durum = 'uretildi';
           await konularYaz(v);
@@ -147,6 +137,18 @@ export async function POST(req: Request) {
         if (!setMi(g.setId)) return hata('Set yok');
         await taslakSifirla(g.setId);
         return NextResponse.json({ ok: true });
+
+      case 'hedef': {
+        const link = String(g.link || '').trim();
+        if (link) {
+          const id = extractFolderId(link);
+          if (!id) return hata('Bu bir Drive klasor linki degil');
+          return NextResponse.json({ hedef: await hedefElle(id) });
+        }
+        const h = await hedefBul(true);
+        if (!h) return hata('"1- New Listings" klasoru bulunamadi. Klasorun linkini yapistir.');
+        return NextResponse.json({ hedef: h });
+      }
 
       case 'ayar': {
         const yama: any = {};

@@ -120,3 +120,38 @@ export async function serviceMoveFile(fileId: string, fromParentId: string, toPa
     fields: 'id, parents',
   });
 }
+
+export async function serviceDosyaIndir(fileId: string): Promise<Buffer> {
+  const res = await getDrive().files.get({ fileId, alt: 'media' }, { responseType: 'arraybuffer' });
+  return Buffer.from(res.data as any);
+}
+
+export interface DriveKlasor { id: string; name: string; parents: string[] }
+
+/** Servis hesabiyla paylasilmis BUTUN klasorler (sayfa sayfa okunur). */
+export async function serviceKlasorler(): Promise<DriveKlasor[]> {
+  const drive = getDrive();
+  const hepsi: DriveKlasor[] = [];
+  let pageToken: string | undefined;
+  do {
+    const r: any = await drive.files.list({
+      q: "mimeType='application/vnd.google-apps.folder' and trashed=false",
+      fields: 'nextPageToken, files(id, name, parents)',
+      pageSize: 1000,
+      pageToken,
+    });
+    for (const f of r.data.files || []) hepsi.push({ id: f.id, name: f.name || '', parents: f.parents || [] });
+    pageToken = r.data.nextPageToken || undefined;
+  } while (pageToken && hepsi.length < 20000);
+  return hepsi;
+}
+
+/** Klasor acar (icinde dosya olmadigi icin servis hesabinin kotasini harcamaz). */
+export async function serviceKlasorAc(ad: string, parentId: string): Promise<string> {
+  const r = await getDrive().files.create({
+    requestBody: { name: ad, mimeType: 'application/vnd.google-apps.folder', parents: [parentId] },
+    fields: 'id',
+  });
+  if (!r.data.id) throw new Error('Drive klasoru acilamadi');
+  return r.data.id;
+}

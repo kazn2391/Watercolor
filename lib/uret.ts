@@ -12,7 +12,13 @@ import {
   oauthUploadFileToDrive,
   oauthDeleteFile,
   oauthMoveFile,
+  oauthDosyaDegistir,
 } from './drive-oauth-writer';
+import { upscaleToJpeg } from './image-upscaler';
+import { removeBackground } from './photoroom';
+import {
+  ILK_NO, hedefSec, doluNumaralar, numaraAyir, klasorleriOku, numaraliKlasorAc, klasoruTasi, hedefDogrula,
+} from './uret-hedef';
 
 // =====================================================================
 // OTOMATIK SET URETIMI
@@ -21,7 +27,7 @@ import {
 // Yeni tablo ACILMADI. Mevcut etsy_jobs tablosu kullaniliyor:
 //   uret_ayar            ayarlar
 //   uret_konular         haftalik konu listesi
-//   uret_set_<id>        bir set  (status: plan, ilk, ciziliyor, kapak, hazir, taslak, bitti, hata)
+//   uret_set_<id>        bir set  (status: plan, ciziliyor, kapak, hazir, hazirlik, taslak, bitti, hata)
 //   uret_res_<id>_<no>   tek resim (status: bekliyor, tamam, hata)
 // Her resim ayri satir: 30 geri donus ayni anda gelince birbirini ezmesin.
 // =====================================================================
@@ -30,6 +36,7 @@ import {
 export const CIZILEN = 35;
 export const SATILAN = 30;
 
+// 'gpt' sadece eski kayitlarda var; artik her sey Z-Image ile cizilir
 export type ModelAdi = 'zimage' | 'gpt';
 
 export interface Ayar {
@@ -40,6 +47,8 @@ export interface Ayar {
   denemeOnay: boolean;
   kokId: string;
   sonrakiNo: number | null;
+  hedefId: string;
+  hedefAd: string;
 }
 
 export interface Konu {
@@ -51,20 +60,22 @@ export interface Konu {
   neden: string;
   tarz: 'suluboya' | 'murekkep';
   model: ModelAdi;
+  tek?: boolean; // true: butun resimlerde ayni karakter
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
 }
 
 const VARSAYILAN: Ayar = {
   otomatik: false, gunluk: 1, png: true, upscale: false, denemeOnay: false, kokId: '', sonrakiNo: null,
+  hedefId: '', hedefAd: '',
 };
 
 const KUYRUK = 'https://queue.fal.run/';
-const GPT_YAZIDAN = 'openai/gpt-image-2.5/flare/text-to-image';
-const GPT_REFERANSLI = 'openai/gpt-image-2.5/flare/edit';
 const ZIMAGE = 'fal-ai/z-image/turbo';
 
 // www'suz adres yonlendirme yapiyor, POST geri donusu kaybolmasin diye www sart
 const SITE = process.env.URET_SITE_URL || 'https://www.watercolorclipart.org';
+
+export const tekMi = (k: Konu) => k.tek ?? k.model === 'gpt';
 
 const simdi = () => new Date().toISOString();
 
@@ -193,7 +204,8 @@ export async function konuSec(): Promise<Konu[]> {
       tarif: String(k.tarif).slice(0, 600),
       neden: String(k.neden || '').slice(0, 300),
       tarz: k.tarz === 'murekkep' ? 'murekkep' : 'suluboya',
-      model: k.tekKarakter === true ? 'gpt' : 'zimage',
+      model: 'zimage',
+      tek: k.tekKarakter === true,
       durum: 'bekliyor',
     }));
   if (konular.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
@@ -214,7 +226,7 @@ const SON =
   'Whole subject fully visible, centered with wide empty margins, isolated on a plain pure white background, no text, no letters, no frame, no watermark.';
 
 async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; sahneler: { tr: string; en: string }[] }> {
-  const tek = konu.model === 'gpt';
+  const tek = tekMi(konu);
   const soru =
     'Write ' + adet + ' clearly different clipart scenes for one Etsy set.\nTheme: ' + konu.tarif + '\n' +
     (tek
@@ -231,12 +243,9 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
   return { karakter: String(j.karakter || '').slice(0, 400), sahneler };
 }
 
-function promptKur(konu: Konu, karakter: string, sahne: string, referansli: boolean): string {
+function promptKur(konu: Konu, karakter: string, sahne: string): string {
   return [
     konu.tarz === 'murekkep' ? TARZ_MUREKKEP : TARZ_SULUBOYA,
-    referansli
-      ? 'Use the reference image for the character design and the exact art style, but draw a completely new pose, scene and composition.'
-      : '',
     karakter ? 'The character: ' + karakter + '.' : '',
     'Scene: ' + sahne,
     GOZ,
@@ -253,15 +262,10 @@ async function resimGonder(setId: string, set: any, no: number, prompt: string, 
   // Once satiri ac: geri donus cok hizli gelirse karsiligi hazir olsun
   await satirYaz(id, 'bekliyor', temel);
 
-  let uc = ZIMAGE;
-  let girdi: any = { prompt, image_size: { width: 1280, height: 1280 }, output_format: 'jpeg', num_images: 1 };
-  if (set.konu.model === 'gpt') {
-    uc = set.referans ? GPT_REFERANSLI : GPT_YAZIDAN;
-    girdi = { prompt, image_size: { width: 1024, height: 1024 }, quality: 'medium', output_format: 'jpeg', num_images: 1 };
-    if (set.referans) girdi.image_urls = [set.referans];
-  }
+  // 1024 cizilir, taslaktan once 4032'ye buyutulur
+  const girdi = { prompt, image_size: { width: 1024, height: 1024 }, output_format: 'jpeg', num_images: 1 };
   const geri = SITE + '/api/uret/webhook?s=' + encodeURIComponent(setId) + '&n=' + no + '&t=' + webhookImza(setId, no);
-  const res = await fetch(KUYRUK + uc + '?fal_webhook=' + encodeURIComponent(geri), {
+  const res = await fetch(KUYRUK + ZIMAGE + '?fal_webhook=' + encodeURIComponent(geri), {
     method: 'POST',
     headers: { Authorization: 'Key ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify(girdi),
@@ -301,17 +305,15 @@ async function sirayla<T>(liste: T[], ayni: number, is: (x: T) => Promise<void>)
 }
 
 /** Set satirini acar ve kimligini doner. Cizim setCiz ile baslar. */
-export async function setAc(konu: Konu, adet: number, referans: string = ''): Promise<string> {
+export async function setAc(konu: Konu, adet: number): Promise<string> {
   if (yasakMi(konu.ad, konu.satir1, konu.satir2, konu.tarif)) throw new Error('Bu konu telifli gorunuyor, uretilmez');
   if (!process.env.FAL_KEY) throw new Error('FAL_KEY yok: Vercel ayarlarina ekle, sonra Redeploy yap');
   const setId = 'uret_set_' + Date.now();
   await satirYaz(setId, 'plan', {
     ad: konu.ad,
-    konu: referans ? { ...konu, model: 'gpt' } : konu,
+    konu: { ...konu, model: 'zimage', tek: tekMi(konu) },
     adet,
     satis: Math.min(adet, SATILAN),
-    referans,
-    referansYuklendi: !!referans,
     klasorId: '', yedekKlasorId: '', kapakId: '', kusurlu: [], olusturma: simdi(),
   });
   return setId;
@@ -326,10 +328,8 @@ export async function setCiz(setId: string): Promise<void> {
     set.adet = sahneler.length;
     set.karakter = karakter;
     set.sahneler = sahneler;
-    // Karakterli sette referans yoksa once 1. resim cizilir, digerleri ona bakarak
-    const onceIlk = set.konu.model === 'gpt' && !set.referans;
-    await satirYaz(setId, onceIlk ? 'ilk' : 'ciziliyor', set);
-    const nolar = onceIlk ? [1] : sahneler.map((_: any, i: number) => i + 1);
+    await satirYaz(setId, 'ciziliyor', set);
+    const nolar = sahneler.map((_: any, i: number) => i + 1);
     const hatalar = await setResimleriGonder(setId, set, nolar);
     if (hatalar.length === nolar.length) throw new Error(hatalar[0]);
     if (hatalar.length > 0) await setIlerlet(setId);
@@ -341,7 +341,7 @@ export async function setCiz(setId: string): Promise<void> {
 function setResimleriGonder(setId: string, set: any, nolar: number[]): Promise<string[]> {
   return sirayla(nolar, 6, async (no) => {
     const s = set.sahneler[no - 1];
-    await resimGonder(setId, set, no, promptKur(set.konu, set.karakter, s.en, !!set.referans), s.tr);
+    await resimGonder(setId, set, no, promptKur(set.konu, set.karakter, s.en), s.tr);
   });
 }
 
@@ -375,32 +375,18 @@ export async function resimSonuc(setId: string, no: number, govde: any): Promise
       } catch (e) {}
     }
     await satirYaz(id, 'hata', r, neden);
-    if (setSatir.status === 'ilk') {
-      await satirYaz(setId, 'hata', set, 'Ilk resim cizilemedi: ' + neden);
-      return;
-    }
     await setIlerlet(setId);
     return;
   }
 
   await satirYaz(id, 'tamam', { ...r, url });
 
-  if (setSatir.status === 'ilk' && no === 1) {
-    if (!(await durumKap(setId, 'ilk', 'ciziliyor'))) return;
-    set.referans = url;
-    await satirYaz(setId, 'ciziliyor', set);
-    const kalan = set.sahneler.map((_: any, i: number) => i + 1).slice(1);
-    if (kalan.length > 0) await setResimleriGonder(setId, set, kalan);
-    await setIlerlet(setId);
-    return;
-  }
-
   // Tek resim yenilendi, set Drive'da: dosyayi orada da degistir
   if (setSatir.status === 'hazir' && set.klasorId) {
     const buf = await indir(url);
     const yeni = await oauthUploadFileToDrive(r.yedek ? set.yedekKlasorId : set.klasorId, dosyaAdi(no), buf, 'image/jpeg');
-    if (r.driveId) { try { await oauthDeleteFile(r.driveId); } catch (e) {} }
-    await satirYaz(id, 'tamam', { ...r, url, driveId: yeni });
+    await copeAt(r.driveId, r.pngId);
+    await satirYaz(id, 'tamam', { ...r, url, driveId: yeni, pngId: '', buyuk: false });
     set.kusurlu = (set.kusurlu || []).filter((x: number) => x !== no);
     set.kapakEski = true;
     await satirYaz(setId, 'hazir', set);
@@ -425,6 +411,10 @@ async function indir(url: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
+async function copeAt(...idler: (string | undefined)[]) {
+  for (const id of idler) if (id) { try { await oauthDeleteFile(id); } catch (e) {} }
+}
+
 const dosyaAdi = (no: number) => 'design-' + String(no).padStart(2, '0') + '.jpg';
 
 // ---------------------------------------------------------------- 4) Drive + kapak
@@ -437,6 +427,40 @@ async function kokKlasor(): Promise<string> {
   return id;
 }
 
+/** Set klasorunun yeri: '1- New Listings' icinde yalniz numara. Bulunamazsa otomatik klasor kalir. */
+export async function hedefBul(tazele: boolean = false): Promise<{ id: string; ad: string } | null> {
+  const a = await ayarOku();
+  if (a.hedefId && !tazele) return { id: a.hedefId, ad: a.hedefAd };
+  const h = hedefSec(await klasorleriOku());
+  if (h) await ayarYaz({ hedefId: h.id, hedefAd: h.ad });
+  return h;
+}
+
+export async function hedefElle(id: string) {
+  const h = await hedefDogrula(id);
+  await ayarYaz({ hedefId: h.id, hedefAd: h.ad });
+  return h;
+}
+
+/**
+ * Gercek sete numara verir ve klasorunu dogru yere koyar.
+ * Klasor onceden baska yere acildiysa tasir. set nesnesini gunceller, kaydetmez.
+ */
+async function yerlestir(setId: string, set: any): Promise<void> {
+  if (set.numara && set.klasorId && set.yerinde) return;
+  const h = await hedefBul();
+  if (!h) throw new Error('Drive\'da SUZYFLOW icindeki "1- New Listings" klasoru bulunamadi. Ayarlar bolumune klasorun linkini yapistir.');
+  if (!set.numara) {
+    const a = await ayarOku();
+    set.numara = await numaraAyir(a.sonrakiNo || ILK_NO, doluNumaralar(await klasorleriOku()), setId);
+    await ayarYaz({ sonrakiNo: set.numara + 1 });
+    await satirYaz(setId, (await satirOku(setId)).status, set);
+  }
+  if (!set.klasorId) set.klasorId = await numaraliKlasorAc(set.numara, h.id);
+  else await klasoruTasi(set.klasorId, await kokKlasor(), h.id, set.numara);
+  set.yerinde = true;
+}
+
 /** Resimleri Drive'a koyar, kapagi yapar. Yarida kalirsa tekrar cagrilabilir. */
 export async function setBitir(setId: string, elleSira?: number[], satir1?: string, satir2?: string): Promise<void> {
   const satir = await satirOku(setId);
@@ -447,11 +471,16 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
     if (iyi.length === 0) throw new Error('Hic resim cizilemedi. fal.ai bakiyeni kontrol et.');
 
     if (!set.klasorId) {
-      const kok = await kokKlasor();
-      const a = await ayarOku();
-      const no = set.adet >= 10 ? a.sonrakiNo : null;
-      set.klasorId = await oauthKlasorAc((no ? no + ' - ' : '') + set.ad, kok);
-      if (no) await ayarYaz({ sonrakiNo: no + 1 });
+      // 3'luk denemeler ana klasoru ve numaralari kirletmesin
+      if (set.adet >= 10) {
+        try {
+          await yerlestir(setId, set);
+        } catch (e: any) {
+          // Klasor bulunamazsa resimler kaybolmasin: simdilik otomatik klasore, taslakta tasinir
+          console.error('[uret] yer', e);
+        }
+      }
+      if (!set.klasorId) set.klasorId = await oauthKlasorAc(set.ad, await kokKlasor());
       await satirYaz(setId, 'kapak', set);
     }
 
@@ -463,7 +492,7 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
       } catch (e) {
         // fal.ai resmi bir sure sonra silebilir, o zaman Drive'daki kopya
         if (!x.driveId) throw e;
-        buflar[i] = await downloadDriveFile(x.driveId);
+        buflar[i] = await downloadDriveFile(x.driveId, true);
       }
     });
     if (inme.length > 0) throw new Error(inme.length + ' resim indirilemedi: ' + inme[0]);
@@ -482,7 +511,7 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
       set.ayrildi = true;
       if (iyi.some((x) => x.result.yedek) && !set.yedekKlasorId) {
         const yk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Yedekler');
-        set.yedekKlasorId = await oauthKlasorAc(set.ad, yk);
+        set.yedekKlasorId = await oauthKlasorAc((set.numara ? set.numara + ' - ' : '') + set.ad, yk);
       }
       for (const x of iyi) await satirYaz(x.id, 'tamam', x.result);
       await satirYaz(setId, 'kapak', set);
@@ -562,7 +591,8 @@ export async function yedekleDegistir(setId: string, no: number, yedekNo: number
   await oauthMoveFile(y.result.driveId, set.yedekKlasorId, set.klasorId);
   await satirYaz(y.id, 'tamam', { ...y.result, yedek: false });
   await oauthMoveFile(a.result.driveId, set.klasorId, set.yedekKlasorId);
-  await satirYaz(a.id, 'tamam', { ...a.result, yedek: true });
+  await copeAt(a.result.pngId);
+  await satirYaz(a.id, 'tamam', { ...a.result, yedek: true, pngId: '' });
   if ((set.kapakSira || []).includes(no)) {
     set.kapakSira = set.kapakSira.map((x: number) => (x === no ? yedekNo : x));
     set.kapakEski = true;
@@ -594,12 +624,97 @@ export async function taslakKilitle(setId: string): Promise<boolean> {
   return durumKap(setId, 'hazir', 'taslak');
 }
 
+/** Taslaktan once: klasor yerinde mi, resimler buyuk mu, PNG'ler var mi. */
+export async function tekResimHazirla(setId: string, no: number): Promise<void> {
+  const s = await satirOku(setId);
+  const x = await satirOku(resId(setId, no));
+  if (!s || !x || (s.status !== 'taslak' && s.status !== 'hazirlik') || x.status !== 'tamam' || x.result.yedek) {
+    throw new Error('Resim hazirlanamaz');
+  }
+  const r = x.result;
+  const { png, upscale } = s.result.hazirAyar;
+  if ((r.pngId || !png) && (r.buyuk || !upscale)) return;
+  const asil = await downloadDriveFile(r.driveId, true);
+  if (png && !r.pngId) {
+    r.pngId = await oauthUploadFileToDrive(s.result.pngKlasorId, dosyaAdi(no).replace('.jpg', '.png'), await removeBackground(asil), 'image/png');
+    await satirYaz(x.id, 'tamam', r);
+  }
+  if (upscale && !r.buyuk) {
+    await oauthDosyaDegistir(r.driveId, await upscaleToJpeg(asil), 'image/jpeg');
+    r.buyuk = true;
+    await satirYaz(x.id, 'tamam', r);
+  }
+}
+
+/**
+ * Her resim AYRI bir sunucu cagrisinda buyutulur/PNG yapilir: 30 resim tek
+ * cagriya (300 sn) sigmiyordu. Biten resim kayitli kalir, tekrar yapilmaz.
+ * Set 'taslak' ya da 'hazirlik' durumunda olmali.
+ */
+export async function setHazirla(setId: string, sureMs: number): Promise<{ toplam: number; kalan: number; hata: string }> {
+  const bas = Date.now();
+  const s = await satirOku(setId);
+  if (!s) throw new Error('Set bulunamadi');
+  const set = s.result;
+  await yerlestir(setId, set);
+  const a = await ayarOku();
+  set.hazirAyar = { png: a.png, upscale: a.upscale };
+  if (a.png && !set.pngKlasorId) set.pngKlasorId = await oauthCreateOrGetSubfolder(set.klasorId, 'Png');
+  await satirYaz(setId, s.status, set);
+
+  const eksik = (x: any) => !x.result.yedek && x.status === 'tamam' && ((a.png && !x.result.pngId) || (a.upscale && !x.result.buyuk));
+  let hata = '';
+  for (let tur = 0; tur < 2; tur++) {
+    const is = (await resimleriOku(setId)).filter(eksik).map((x) => x.result.no as number);
+    if (is.length === 0) break;
+    const hatalar = await sirayla(is, 8, async (no) => {
+      const kalanSure = sureMs - (Date.now() - bas);
+      if (kalanSure < 15000) return;
+      const res = await fetch(SITE + '/api/uret/hazirla?s=' + encodeURIComponent(setId) + '&n=' + no + '&t=' + webhookImza(setId, no), {
+        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(Math.min(kalanSure, 110000)),
+      });
+      if (!res.ok) throw new Error(String((await res.json().catch(() => ({}))).error || 'sunucu ' + res.status));
+    });
+    if (hatalar.length > 0) hata = hatalar[0];
+  }
+  const son = (await resimleriOku(setId)).filter((x) => !x.result.yedek && x.status === 'tamam');
+  return { toplam: son.length, kalan: son.filter(eksik).length, hata };
+}
+
+/** Taslak icin set bilgisi: Drive sayfasi okunmaz, kayitlardan gelir. */
+export async function setDosyalari(setId: string) {
+  const s = await satirOku(setId);
+  if (!s) throw new Error('Set bulunamadi');
+  const satista = (await resimleriOku(setId)).filter((x) => x.status === 'tamam' && !x.result.yedek);
+  return {
+    klasorId: s.result.klasorId as string,
+    numara: s.result.numara ? String(s.result.numara) : '',
+    tarif: String(s.result.konu.tarif || s.result.ad),
+    png: satista.length > 0 && satista.every((x) => x.result.pngId),
+    resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no), mimeType: 'image/jpeg' })),
+  };
+}
+
+/** Aksamki taslaktan once hazir setlerin resimlerini buyutur (gunluk is). */
+export async function hazirlikCalistir(setId: string, sureMs: number) {
+  if (!(await durumKap(setId, 'hazir', 'hazirlik'))) return null;
+  let sonuc: any;
+  let hata: string | null = null;
+  try {
+    sonuc = await setHazirla(setId, sureMs);
+  } catch (e: any) {
+    hata = String(e.message || e).slice(0, 250);
+  }
+  await durumKap(setId, 'hazirlik', 'hazir');
+  return sonuc || { hata };
+}
+
 /** Sunucu suresi dolup yarida kalan taslak kilidini acar. */
 export async function taslakSifirla(setId: string): Promise<void> {
   const s = await satirOku(setId);
-  if (!s || s.status !== 'taslak') throw new Error('Set taslak asamasinda degil');
+  if (!s || (s.status !== 'taslak' && s.status !== 'hazirlik')) throw new Error('Set taslak asamasinda degil');
   if (Date.now() - new Date(s.updated_at).getTime() < 8 * 60000) throw new Error('Taslak hala aciliyor olabilir, 8 dakika bekle');
-  if (!(await durumKap(setId, 'taslak', 'hazir'))) throw new Error('Durum degisti, sayfayi yenile');
+  if (!(await durumKap(setId, s.status, 'hazir'))) throw new Error('Durum degisti, sayfayi yenile');
 }
 
 export async function taslakSonuc(setId: string, listingId: number | null, etsyUrl: string, hata: string | null) {

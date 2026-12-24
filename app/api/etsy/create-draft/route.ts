@@ -18,7 +18,8 @@ import { upscaleToJpeg, buildBaseNameFromTitle } from '@/lib/image-upscaler';
 import { rewritePdfDownloadLink } from '@/lib/pdf-rewrite';
 import { kapakYap } from '@/lib/kapak';
 import { kapakIcinSec } from '@/lib/kapak-sec';
-import { taslakKilitle, taslakSonuc } from '@/lib/uret';
+import { taslakKilitle, taslakSonuc, setHazirla, setDosyalari } from '@/lib/uret';
+import { klasorAdla } from '@/lib/uret-hedef';
 import {
   createDraftListing,
   uploadListingImage,
@@ -308,8 +309,31 @@ export async function POST(req: Request) {
     const catLabel = categoryMode === 'digital_prints' ? 'Digital Prints' : 'Clip Art';
     log('[' + elapsed() + '] Shop: ' + shopLabel + ' | Tip: ' + productLabel + ' | Kategori: ' + catLabel);
 
+    // Otomatik set: once numarali klasor, buyutme ve PNG (her resim ayri cagrida)
+    let uretSet: Awaited<ReturnType<typeof setDosyalari>> | null = null;
+    if (uretSetId) {
+      const h = await setHazirla(uretSetId, 150000);
+      if (h.kalan > 0) {
+        throw new Error(
+          'Resimlerin ' + (h.toplam - h.kalan) + '/' + h.toplam + ' tanesi buyutuldu. Kalanlar icin tekrar bas, biten yeniden yapilmaz.' +
+          (h.hata ? ' (' + h.hata + ')' : '')
+        );
+      }
+      uretSet = await setDosyalari(uretSetId);
+      driveUrl = 'https://drive.google.com/drive/folders/' + uretSet.klasorId;
+      generatePng = false;
+      upscaleImages = false;
+      log('[' + elapsed() + '] Set hazir, klasor ' + uretSet.numara);
+    }
+
     log('[' + elapsed() + '] Drive klasoru okunuyor');
-    const folder = await readDriveFolder(driveUrl);
+    const folder = uretSet
+      ? {
+          folderId: uretSet.klasorId, files: uretSet.resimler, images: uretSet.resimler, hasPdf: false,
+          hasPng: false, hasJpg: true, hasPngSubfolder: uretSet.png, imageCount: uretSet.resimler.length,
+        }
+      : await readDriveFolder(driveUrl);
+    const dosyaIndir = (id: string) => downloadDriveFile(id, !!uretSet);
     if (folder.imageCount === 0) {
       clearInterval(heartbeat);
       flushEnabled = false;
@@ -332,25 +356,39 @@ export async function POST(req: Request) {
     const analyzeBatch = await processBatch(
       top10.slice(0, 2),
       2,
-      async (img) => downloadDriveFile(img.id)
+      async (img) => dosyaIndir(img.id)
     );
     const analyzeBuffers: Buffer[] = analyzeBatch.results.filter((b): b is Buffer => b !== null);
     log('[' + elapsed() + '] Analiz icin ' + analyzeBuffers.length + ' resim indirildi');
 
+    let analizHatasi = analyzeBuffers.length === 0 ? 'resimler Drive\'dan indirilemedi' : '';
     const descBatch = await processBatch(
       analyzeBuffers,
       2,
-      async (buf) => describeImageBuffer(buf)
+      async (buf) => {
+        try {
+          return await describeImageBuffer(buf);
+        } catch (e: any) {
+          analizHatasi = String(e.message || e).slice(0, 220);
+          throw e;
+        }
+      }
     );
     const descs: string[] = descBatch.results.filter((d): d is string => d !== null && d.length > 3);
+
+    // Otomatik sette konu zaten belli: gorsel analiz takilirsa konu tarifiyle devam
+    if (descs.length === 0 && uretSet) {
+      log('Gorsel analiz olmadi (' + analizHatasi + '), konu tarifi kullaniliyor');
+      descs.push(uretSet.tarif);
+    }
 
     if (descs.length === 0) {
       clearInterval(heartbeat);
       flushEnabled = false;
-      await writeJob({ status: 'error', error: 'Resimler analiz edilemedi.' });
-      if (uretSetId) await taslakSonuc(uretSetId, null, '', 'Resimler analiz edilemedi');
+      await writeJob({ status: 'error', error: 'Resimler analiz edilemedi: ' + analizHatasi });
+      if (uretSetId) await taslakSonuc(uretSetId, null, '', 'Resimler analiz edilemedi: ' + analizHatasi);
       return NextResponse.json(
-        { error: 'Resimler analiz edilemedi.', steps },
+        { error: 'Resimler analiz edilemedi: ' + analizHatasi, steps },
         { status: 400 }
       );
     }
@@ -360,7 +398,10 @@ export async function POST(req: Request) {
     let currentFolderName = '';
     try {
       const folderIdForName = folder.folderId;
-      if (folderIdForName) {
+      if (uretSet) {
+        folderNumber = uretSet.numara;
+        log('[' + elapsed() + '] Klasor numarasi: ' + folderNumber);
+      } else if (folderIdForName) {
         currentFolderName = await getDriveFolderName(folderIdForName);
         const numMatch = currentFolderName.match(/^(\d+)/);
         if (numMatch) {
@@ -392,7 +433,7 @@ export async function POST(req: Request) {
         remainingIndices,
         CONC_DOWNLOAD,
         async (idx) => {
-          const buf = await downloadDriveFile(imagesToDownload[idx].id);
+          const buf = await dosyaIndir(imagesToDownload[idx].id);
           allImageBuffers[idx] = buf;
           return true;
         }
@@ -540,7 +581,7 @@ export async function POST(req: Request) {
     let kapakBuf: Buffer | null = null;
     if (kapakFileId) {
       try {
-        kapakBuf = await downloadDriveFile(kapakFileId);
+        kapakBuf = await dosyaIndir(kapakFileId);
         await sharp(kapakBuf).metadata();
         log('[' + elapsed() + '] Hazir kapak indirildi');
       } catch (e: any) {
@@ -665,7 +706,7 @@ export async function POST(req: Request) {
         buf = allImageBuffers[i];
       } else {
         try {
-          buf = await downloadDriveFile(top10[i].id);
+          buf = await dosyaIndir(top10[i].id);
         } catch (e: any) {
           etsyImgFail++;
           etsyErrors.push('Resim ' + (i + 1) + ' indirilemedi: ' + (e.message || '').slice(0, 80));
@@ -749,7 +790,8 @@ export async function POST(req: Request) {
         const newFolderName = folderNumber
           ? folderNumber + ' - ' + seo.title
           : seo.title;
-        await renameDriveFolder(folderId, newFolderName);
+        if (uretSet) await klasorAdla(folderId, newFolderName);
+        else await renameDriveFolder(folderId, newFolderName);
         log('[' + elapsed() + '] Drive klasor adi guncellendi');
       }
     } catch (renameErr: any) {
