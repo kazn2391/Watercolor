@@ -55,57 +55,96 @@ async function buildUploadBuffer(input: Buffer): Promise<{ buf: Buffer; note: st
   return { buf, note: '1600px/q78/fallback' };
 }
 
-/**
- * Arka plani kaldirir, 4032x4032 / 300 DPI seffaf PNG doner.
- */
-export async function removeBackground(inputBuffer: Buffer): Promise<Buffer> {
-  const t0 = Date.now();
-
+async function fapihubIle(upload: Buffer, note: string): Promise<Buffer> {
   const apiKey = process.env.FAPIHUB_API_KEY;
-  if (!apiKey) throw new Error('FAPIHUB_API_KEY tanimli degil');
-
-  const { buf: upload, note } = await buildUploadBuffer(inputBuffer);
+  if (!apiKey) throw new Error('FAPIhub anahtari yok');
 
   const form = new FormData();
   form.append('image', new Blob([new Uint8Array(upload)], { type: 'image/jpeg' }), 'input.jpg');
   form.append('model', FAPIHUB_MODEL);
 
-  const res = await fetch(FAPIHUB_API, {
-    method: 'POST',
-    headers: { ApiKey: apiKey },
-    body: form,
-  });
-
-  const contentType = res.headers.get('content-type') || '';
-  const arrayBuf = await res.arrayBuffer();
-  const out = Buffer.from(arrayBuf);
-
+  const res = await fetch(FAPIHUB_API, { method: 'POST', headers: { ApiKey: apiKey }, body: form });
+  const out = Buffer.from(await res.arrayBuffer());
   if (!res.ok) {
-    throw new Error(
-      'FAPIhub ' + res.status + ' [gonderilen ' + note + ']: ' + out.toString('utf8').slice(0, 250)
-    );
+    const metin = out.toString('utf8');
+    // Abonelik/yetki sorunu her resimde ayni: 10 dakika hic sorma, dogrudan yedege gec
+    if ([401, 402, 403].includes(res.status)) fapihubKapali = Date.now() + 10 * 60000;
+    if (metin.includes('no_subscription')) throw new Error('FAPIhub aboneligi bitmis');
+    throw new Error('FAPIhub ' + res.status + ' [' + note + ']: ' + metin.slice(0, 150));
   }
+  return out;
+}
+let fapihubKapali = 0;
 
-  if (contentType.includes('json') || (out.length > 0 && out[0] === 0x7b)) {
-    throw new Error('FAPIhub binary yerine JSON dondu: ' + out.toString('utf8').slice(0, 250));
+/** Yedek yol: fal.ai BiRefNet. Kullandigin kadar odenir, abonelik istemez. */
+async function falIle(upload: Buffer): Promise<Buffer> {
+  const key = process.env.FAL_KEY;
+  if (!key) throw new Error('FAL_KEY yok');
+  const res = await fetch('https://fal.run/fal-ai/birefnet/v2', {
+    method: 'POST',
+    headers: { Authorization: 'Key ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      image_url: 'data:image/jpeg;base64,' + upload.toString('base64'),
+      model: 'General Use (Heavy)',
+      operating_resolution: '1024x1024',
+      refine_foreground: true,
+      output_format: 'png',
+    }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(70000),
+  });
+  const metin = await res.text();
+  if (!res.ok) {
+    if (/balance|locked/i.test(metin)) throw new Error('fal.ai bakiyen bitmis, yukleme yap');
+    throw new Error('fal.ai PNG ' + res.status + ': ' + metin.slice(0, 150));
   }
+  let url = '';
+  try { url = JSON.parse(metin).image.url; } catch (e) {}
+  const h = url ? new URL(url) : null;
+  if (!h || h.protocol !== 'https:' || !/(^|\.)fal\.(media|ai|run)$/.test(h.hostname)) throw new Error('fal.ai PNG adresi gelmedi');
+  const png = await fetch(url, { cache: 'no-store' });
+  if (!png.ok) throw new Error('fal.ai PNG indirilemedi: ' + png.status);
+  return Buffer.from(await png.arrayBuffer());
+}
 
-  if (out.length < 8 || !out.subarray(0, 8).equals(PNG_MAGIC)) {
-    throw new Error(
-      'FAPIhub gecerli PNG dondurmedi. ct=' + contentType +
-      ' boyut=' + out.length +
-      ' ilk16=' + out.subarray(0, 16).toString('hex')
-    );
+function pngMi(b: Buffer): Buffer {
+  if (b.length < 8 || !b.subarray(0, 8).equals(PNG_MAGIC)) throw new Error('gecerli PNG gelmedi: ' + b.toString('utf8', 0, 80));
+  return b;
+}
+
+/**
+ * Arka plani kaldirir, 4032x4032 / 300 DPI seffaf PNG doner.
+ * Once FAPIhub, o calismazsa fal.ai.
+ */
+export async function removeBackground(inputBuffer: Buffer): Promise<Buffer> {
+  const t0 = Date.now();
+  const { buf: upload, note } = await buildUploadBuffer(inputBuffer);
+
+  let out: Buffer | null = null;
+  let ilkHata = 'FAPIhub kapali';
+  if (Date.now() > fapihubKapali) {
+    try {
+      out = pngMi(await fapihubIle(upload, note));
+    } catch (e: any) {
+      ilkHata = String(e.message || e);
+    }
+  }
+  if (!out) {
+    try {
+      out = pngMi(await falIle(upload));
+    } catch (e: any) {
+      throw new Error('PNG yapilamadi: ' + String(e.message || e) + ' (' + ilkHata + ')');
+    }
   }
 
   // Tamamen seffaf mi? (model konuyu bulamamis olabilir)
   const stats = await sharp(out).stats();
   const alphaChannel = stats.channels[stats.channels.length - 1];
   if (alphaChannel && alphaChannel.max === 0) {
-    throw new Error('FAPIhub tamamen seffaf gorsel dondu (model konuyu bulamadi)');
+    throw new Error('PNG tamamen seffaf cikti (model konuyu bulamadi)');
   }
 
-  // FAPIhub'in gercekte ne dondurdugunu logla - gonderdigimiz boyutla ayni mi?
+  // Servisin gercekte ne dondurdugunu logla - gonderdigimiz boyutla ayni mi?
   const meta = await sharp(out).metadata();
   const gelenBoyut = (meta.width || 0) + 'x' + (meta.height || 0);
 
@@ -122,9 +161,9 @@ export async function removeBackground(inputBuffer: Buffer): Promise<Buffer> {
 
   const secs = Math.round((Date.now() - t0) / 100) / 10;
   console.log(
-    '[fapihub] model=' + FAPIHUB_MODEL +
+    '[png]' +
     ' gonderim=' + note +
-    ' -> FAPIhub dondu=' + gelenBoyut +
+    ' -> donen=' + gelenBoyut +
     ' -> kaydedilen=' + OUTPUT_SIZE + 'px/' + DPI + 'dpi/' + Math.round(finalPng.length / 1024) + 'KB' +
     ' sure=' + secs + 's'
   );
