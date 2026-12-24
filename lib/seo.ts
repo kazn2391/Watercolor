@@ -48,7 +48,8 @@ export function urunBilgisi(l: Listing) {
   const basliktan = formatlar(l.title);
   const format = basliktan.length > 0 ? basliktan : formatlar(aciklama);
   const adet = l.title.match(/^(\d[\d,]*\+?)\s/)?.[1] || null;
-  const seffaf = format.includes('PNG') && /transparent/i.test(l.title + ' ' + aciklama);
+  // Karisik PNG+JPG setlerde JPG'ler seffaf olamaz; yalniz PNG setlerde soylenir
+  const seffaf = format.length === 1 && format[0] === 'PNG' && /transparent/i.test(l.title + ' ' + aciklama);
   return { format, adet, seffaf };
 }
 

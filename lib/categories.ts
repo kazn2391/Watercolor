@@ -13,7 +13,8 @@ export function inferCategoriesFromTags(tags: string[], title: string): string[]
   if (/nursery|\bbab(?:y|ies)\b|\bchild|\bkids?\b/.test(text)) slugs.add('nursery-art');
   if (/journal|ephemera|scrapbook|sticker/.test(text)) slugs.add('junk-journal-sticker');
   if (/sublimation|png|t-shirt|tshirt/.test(text)) slugs.add('sublimation');
-  if (/bundle|whole shop|mega/.test(text)) slugs.add('shop-bundles');
+  // Etikette 'bundle' yazmasi yetmez: baslikta buyuk paket oldugu belli olmali
+  if (/shop bundle|whole shop|\bmega\b|\b\d{3,}\+?\s.*bundle/.test(title.toLowerCase())) slugs.add('shop-bundles');
 
   if (slugs.size === 0) slugs.add('cliparts');
   return Array.from(slugs);
