@@ -1,84 +1,91 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
-import { supabase } from '@/lib/supabase';
 import MasonryGrid from '@/components/MasonryGrid';
+import AramaKutusu from '@/components/AramaKutusu';
 import NewListings from './components/NewListings';
 import { getCachedNewListings } from '@/lib/etsy-new-listings';
+import { tumUrunler, kategoriOzetleri, temaOzetleri, magazaSayilari, yuvarla } from '@/lib/site-veri';
+import { SORULAR } from '@/lib/site-metin';
+import { generateAltText } from '@/lib/seo';
 
-export const revalidate = 60;
+export const revalidate = 3600;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { toplam } = await tumUrunler(1);
+  const title = 'Watercolor Clipart: ' + yuvarla(toplam) + ' PNG & JPG Sets to Download';
+  const description = 'Shop ' + yuvarla(toplam) + ' watercolor clipart sets: cats, flowers, women, peeking animals and whimsical characters. Instant downloads for cards, stickers, shirts and journals.';
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: '/' },
+    openGraph: { type: 'website', url: '/', siteName: 'Watercolor Clipart', title, description, images: ['/opengraph-image'] },
+  };
+}
 
 export default async function HomePage() {
-  const featuredRes = await supabase
-    .from('listings')
-    .select('*')
-    .eq('state', 'active')
-    .order('num_favorers', { ascending: false })
-    .limit(40);
-
-  const categoriesRes = await supabase
-    .from('categories')
-    .select('*')
-    .order('display_order')
-    .limit(8);
-
-  const newListings = await getCachedNewListings(12);
-
-  const featured = featuredRes.data || [];
-  const categories = categoriesRes.data || [];
+  const [{ urunler, toplam }, categories, temalar, magaza, newListings] = await Promise.all([
+    tumUrunler(1), kategoriOzetleri(), temaOzetleri(), magazaSayilari(), getCachedNewListings(12),
+  ]);
+  const featured = urunler.slice(0, 40);
   const heroImages = featured.slice(0, 4);
+  const sayi = yuvarla(toplam);
 
   return (
     <>
       {/* HERO */}
       <section className="relative pt-8 pb-16 md:pt-12 md:pb-24 overflow-hidden">
         <div className="container-x">
-          <div className="grid lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-            <div className="lg:col-span-7 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+            <div className="lg:col-span-7 min-w-0 relative z-10">
               <div className="inline-flex items-center gap-2 bg-bone border border-ink/10 rounded-full px-4 py-1.5 mb-6">
                 <span className="text-lg" aria-hidden="true">✨</span>
                 <span className="text-xs font-medium tracking-wide text-ink/70">
-                  AI-crafted watercolor art · ⭐ Star Seller on Etsy
+                  Digital watercolor art by SuzyFlowArt
                 </span>
               </div>
 
               <h1 className="font-display text-display-xl font-light text-balance leading-[0.9]">
-                Watercolor that{' '}
+                Watercolor clipart that{' '}
                 <em className="italic text-clay relative inline-block">
                   pops.
                   <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
                     <path d="M2 8 Q50 2 100 6 T198 4" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" />
                   </svg>
                 </em>
-                <br />
-                Clipart that <em className="italic">slays.</em>
               </h1>
 
               <p className="mt-8 text-lg md:text-xl text-ink/70 max-w-xl text-pretty leading-relaxed">
-                Over <strong className="text-ink">1,600</strong> AI-crafted watercolor designs —
-                peeking kitties, floral women, mystic moons, quirky little weirdos.
-                Instant digital downloads, available on Etsy.
+                <strong className="text-ink">{sayi}</strong> watercolor clipart sets: floral cats, peeking
+                animals, dreamy portraits and quirky little weirdos. Buy on Etsy, download instantly.
               </p>
 
-              <div className="mt-10 flex flex-wrap gap-3 items-center">
+              <div className="mt-8"><AramaKutusu /></div>
+
+              <div className="mt-6 flex flex-wrap gap-3 items-center">
                 <Link href="/shop" className="button-primary">
                   Explore everything
                 </Link>
-                <Link href="/watercolor-cat-clipart" className="pill !py-2.5 !px-5">
+                <Link href="/watercolor-cat-clipart" className="pill !text-sm !py-3 !px-5">
                   🐱 Start with cats
                 </Link>
               </div>
 
               <div className="mt-12 flex flex-wrap gap-6 md:gap-10 text-sm">
+                {magaza ? (
+                  <div>
+                    <p className="font-display text-2xl text-ink">{yuvarla(magaza.satis)}</p>
+                    <p className="text-eyebrow">Etsy sales</p>
+                  </div>
+                ) : null}
+                {magaza?.puan ? (
+                  <div>
+                    <p className="font-display text-2xl text-ink">{magaza.puan.toFixed(1)} ⭐</p>
+                    <p className="text-eyebrow">{magaza.yorum.toLocaleString('en-US')} Etsy reviews</p>
+                  </div>
+                ) : null}
                 <div>
-                  <p className="font-display text-2xl text-ink">8,400+</p>
-                  <p className="text-eyebrow">happy buyers</p>
-                </div>
-                <div>
-                  <p className="font-display text-2xl text-ink">5.0 ⭐</p>
-                  <p className="text-eyebrow">avg rating</p>
-                </div>
-                <div>
-                  <p className="font-display text-2xl text-ink">1,623</p>
+                  <p className="font-display text-2xl text-ink">{sayi}</p>
                   <p className="text-eyebrow">designs</p>
                 </div>
               </div>
@@ -89,7 +96,7 @@ export default async function HomePage() {
                 <div className="absolute top-0 right-0 w-[55%] aspect-square rounded-3xl overflow-hidden shadow-2xl tilt-right hover-pop">
                   <Image
                     src={heroImages[0].main_image_url}
-                    alt={heroImages[0].title || 'Watercolor clipart'}
+                    alt={generateAltText(heroImages[0])}
                     fill
                     sizes="(max-width: 1024px) 50vw, 30vw"
                     className="object-cover"
@@ -102,7 +109,7 @@ export default async function HomePage() {
                 <div className="absolute top-[8%] left-0 w-[40%] aspect-square rounded-3xl overflow-hidden shadow-xl tilt-left hover-pop animate-float">
                   <Image
                     src={heroImages[1].main_image_url}
-                    alt={heroImages[1].title || 'Watercolor clipart'}
+                    alt={generateAltText(heroImages[1])}
                     fill
                     sizes="(max-width: 1024px) 40vw, 22vw"
                     className="object-cover"
@@ -113,7 +120,7 @@ export default async function HomePage() {
                 <div className="absolute top-[42%] left-[18%] w-[45%] aspect-[4/5] rounded-3xl overflow-hidden shadow-2xl tilt-right hover-pop">
                   <Image
                     src={heroImages[2].main_image_url}
-                    alt={heroImages[2].title || 'Watercolor clipart'}
+                    alt={generateAltText(heroImages[2])}
                     fill
                     sizes="(max-width: 1024px) 45vw, 25vw"
                     className="object-cover"
@@ -124,7 +131,7 @@ export default async function HomePage() {
                 <div className="absolute bottom-0 right-[8%] w-[42%] aspect-square rounded-3xl overflow-hidden shadow-xl tilt-left hover-pop">
                   <Image
                     src={heroImages[3].main_image_url}
-                    alt={heroImages[3].title || 'Watercolor clipart'}
+                    alt={generateAltText(heroImages[3])}
                     fill
                     sizes="(max-width: 1024px) 42vw, 24vw"
                     className="object-cover"
@@ -150,16 +157,16 @@ export default async function HomePage() {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            {categories.map((cat, i) => (
+            {categories.slice(0, 8).map((cat) => (
               <Link
-                key={cat.id}
+                key={cat.slug}
                 href={'/' + cat.slug}
                 className="group relative aspect-[5/6] overflow-hidden rounded-2xl bg-cream hover-pop"
               >
-                {cat.hero_image_url ? (
+                {cat.resim ? (
                   <Image
-                    src={cat.hero_image_url}
-                    alt={cat.name + ' watercolor clipart'}
+                    src={cat.resim}
+                    alt={cat.ad + ' watercolor clipart'}
                     fill
                     sizes="(max-width: 768px) 50vw, 25vw"
                     className="object-cover transition-transform duration-700 group-hover:scale-110"
@@ -168,15 +175,23 @@ export default async function HomePage() {
                 <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/20 to-transparent" />
                 <div className="absolute bottom-0 left-0 right-0 p-4">
                   <p className="text-cream/70 text-xs uppercase tracking-wider mb-1">
-                    {String(i + 1).padStart(2, '0')} · {cat.listing_count}+
+                    {cat.adet.toLocaleString('en-US')} designs
                   </p>
                   <h3 className="font-display text-xl md:text-2xl text-cream leading-tight">
-                    {cat.name}
+                    {cat.ad}
                   </h3>
                 </div>
               </Link>
             ))}
           </div>
+
+          {temalar.length > 0 ? (
+            <div className="mt-8 flex flex-wrap gap-2">
+              {temalar.map((t) => (
+                <Link key={t.slug} href={'/' + t.slug} prefetch={false} className="pill !text-sm !px-4 !py-2.5">{t.ad}</Link>
+              ))}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -187,14 +202,14 @@ export default async function HomePage() {
             <div>
               <p className="text-eyebrow mb-3">💫 Most loved</p>
               <h2 className="font-display text-display-md font-light text-balance leading-tight">
-                The ones <em className="italic">everyone</em> is pinning.
+                Our most <em className="italic text-clay">favorited</em> clipart.
               </h2>
             </div>
-            <Link href="/shop" className="button-ghost">See all 1,600+</Link>
+            <Link href="/shop" className="button-ghost">See all {sayi}</Link>
           </div>
 
           {featured.length > 0 ? (
-            <MasonryGrid listings={featured} priority={4} />
+            <MasonryGrid listings={featured} priority={0} />
           ) : (
             <p className="text-center py-24 text-ink/50">
               Listings syncing — come back in a few minutes!
@@ -225,8 +240,8 @@ export default async function HomePage() {
               </div>
               <h3 className="font-display text-2xl font-light mb-3">01. Browse</h3>
               <p className="text-ink/70 text-sm leading-relaxed">
-                Explore 1,600+ AI-crafted watercolor designs sorted into 16 collections.
-                Use the masonry grid, save your favorites to Pinterest, find the vibe.
+                Search by theme or scroll through {sayi} designs. Save your favorites
+                to Pinterest while you decide.
               </p>
             </div>
             <div className="text-center">
@@ -236,7 +251,7 @@ export default async function HomePage() {
               <h3 className="font-display text-2xl font-light mb-3">02. Buy on Etsy</h3>
               <p className="text-ink/70 text-sm leading-relaxed">
                 Tap Buy on Etsy to complete checkout in the SuzyFlowArt shop.
-                Secure payment, Star Seller protection, every order tracked.
+                Etsy handles the secure payment.
               </p>
             </div>
             <div className="text-center">
@@ -245,8 +260,8 @@ export default async function HomePage() {
               </div>
               <h3 className="font-display text-2xl font-light mb-3">03. Download</h3>
               <p className="text-ink/70 text-sm leading-relaxed">
-                Files download instantly after checkout. High-res PNG, JPG, and sublimation-ready
-                formats. Use them in junk journals, prints, shirts, anywhere.
+                Your files are ready on Etsy right after checkout. Print them, cut them,
+                or drop them into Canva.
               </p>
             </div>
           </div>
@@ -283,6 +298,23 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* SIK SORULANLAR */}
+      <section className="py-16 md:py-24 bg-bone border-t border-ink/8">
+        <div className="container-x">
+          <div className="max-w-3xl mx-auto">
+            <h2 className="font-display text-display-md font-light text-balance leading-tight mb-8">
+              Good to know <em className="italic text-clay">before you buy.</em>
+            </h2>
+            {SORULAR.map((x) => (
+              <details key={x.s} className="border-t border-ink/10 py-5">
+                <summary className="cursor-pointer text-lg font-medium">{x.s}</summary>
+                <p className="mt-3 text-ink/75 leading-relaxed">{x.c}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* CTA */}
       <section className="py-20 md:py-32 bg-ink text-cream relative overflow-hidden">
         <div className="absolute inset-0 opacity-10" aria-hidden="true">
@@ -298,8 +330,7 @@ export default async function HomePage() {
             Just <em className="italic text-clay">art.</em>
           </h2>
           <p className="mt-8 text-cream/70 text-lg max-w-xl mx-auto">
-            Every purchase happens securely on Etsy. Files download the second checkout completes.
-            Star Seller guarantee included.
+            Every purchase happens securely on Etsy. Your files are ready as soon as checkout completes.
           </p>
           <div className="mt-10">
             <Link

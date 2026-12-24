@@ -2,8 +2,11 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { supabase } from '@/lib/supabase';
+import { jsonLd, breadcrumbJsonLd } from '@/lib/seo';
 
-export const revalidate = 60;
+export const revalidate = 3600;
+// Bos liste: sayfalar ilk ziyarette uretilip onbellege alinir
+export async function generateStaticParams() { return []; }
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.watercolorclipart.org';
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
@@ -11,7 +14,8 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     .from('blog_posts')
     .select('*')
     .eq('slug', params.slug)
-    .single();
+    .eq('status', 'published')
+    .maybeSingle();
   if (!post) return {};
   const url = SITE_URL + '/blog/' + post.slug;
   return {
@@ -32,17 +36,18 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       description: post.seo_description || post.excerpt,
       images: post.cover_image_url ? [post.cover_image_url] : undefined,
     },
-    keywords: post.tags,
   };
 }
 
 export default async function BlogPost({ params }: { params: { slug: string } }) {
-  const { data: post } = await supabase
+  const { data: post, error } = await supabase
     .from('blog_posts')
     .select('*')
     .eq('slug', params.slug)
-    .single();
+    .eq('status', 'published')
+    .maybeSingle();
 
+  if (error) throw new Error('blog: ' + error.message);
   if (!post) notFound();
 
   const articleJsonLd = {
@@ -51,8 +56,9 @@ export default async function BlogPost({ params }: { params: { slug: string } })
     headline: post.title,
     description: post.excerpt,
     datePublished: post.published_at,
+    dateModified: post.updated_at || post.published_at,
     image: post.cover_image_url || undefined,
-    author: { '@type': 'Organization', name: 'Watercolor Clipart' },
+    author: { '@type': 'Organization', name: 'SuzyFlowArt', url: SITE_URL },
     publisher: {
       '@type': 'Organization',
       name: 'Watercolor Clipart',
@@ -73,7 +79,15 @@ export default async function BlogPost({ params }: { params: { slug: string } })
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+        dangerouslySetInnerHTML={jsonLd(articleJsonLd)}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd(breadcrumbJsonLd([
+          { name: 'Home', url: SITE_URL },
+          { name: 'Blog', url: SITE_URL + '/blog' },
+          { name: post.title, url: SITE_URL + '/blog/' + post.slug },
+        ]))}
       />
 
       <article className="py-12 md:py-20">
@@ -98,6 +112,7 @@ export default async function BlogPost({ params }: { params: { slug: string } })
             {post.cover_image_url ? (
               <div className="mt-8 rounded-2xl overflow-hidden">
                 <img
+                  decoding="async"
                   src={post.cover_image_url}
                   alt={post.title}
                   className="w-full h-auto"
@@ -115,7 +130,7 @@ export default async function BlogPost({ params }: { params: { slug: string } })
                 Ready to start creating?
               </p>
               <p className="text-ink/70 mb-6 text-sm">
-                Browse 1,600+ watercolor clipart designs. Instant download via Etsy.
+                Browse every watercolor clipart set. Instant download via Etsy.
               </p>
               <Link href="/shop" className="button-primary">
                 Explore the collection

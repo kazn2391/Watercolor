@@ -2,12 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import AramaKutusu from './AramaKutusu';
 
 const NAV = [
   { label: 'Cats', href: '/watercolor-cat-clipart', emoji: '🐱' },
   { label: 'Women', href: '/woman-art', emoji: '👩‍🎨' },
   { label: 'Peeking', href: '/peeking-art', emoji: '👀' },
   { label: 'Quirky', href: '/quirky-whimsical', emoji: '✨' },
+  { label: 'New', href: '/new-designs', emoji: '🆕' },
+  { label: 'Themes', href: '/categories', emoji: '🗂️' },
   { label: 'Blog', href: '/blog', emoji: '📖' },
 ];
 
@@ -56,8 +59,9 @@ export default function Header() {
             <button
               type="button"
               onClick={() => setOpen(!open)}
-              className="lg:hidden p-2"
+              className="lg:hidden p-3 -mr-2"
               aria-label="Menu"
+              aria-expanded={open}
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                 <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -68,18 +72,19 @@ export default function Header() {
 
         {open && (
           <nav className="lg:hidden border-t border-ink/8 py-4 flex flex-wrap gap-2">
+            <div className="w-full mb-2"><AramaKutusu kucuk /></div>
             {NAV.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="pill"
+                className="pill !text-sm !px-4 !py-2.5"
               >
                 <span>{item.emoji}</span>
                 {item.label}
               </Link>
             ))}
-            <Link href="/shop" onClick={() => setOpen(false)} className="pill">
+            <Link href="/shop" onClick={() => setOpen(false)} className="pill !text-sm !px-4 !py-2.5">
               All designs
             </Link>
           </nav>

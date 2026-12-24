@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
-import { organizationJsonLd, websiteJsonLd } from '@/lib/seo';
+import { organizationJsonLd, websiteJsonLd, jsonLd } from '@/lib/seo';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import './globals.css';
@@ -22,31 +22,20 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.watercolorclip
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Watercolor Clipart — AI-Crafted Digital Art by SuzyFlowArt',
-    template: '%s | Watercolor Clipart',
+    default: 'Watercolor Clipart: PNG & JPG Sets for Instant Download',
+    template: '%s | SuzyFlowArt',
   },
   description:
-    'Browse 1,600+ AI-crafted watercolor clipart designs. Cats, women art, peeking animals, mystic illustrations, and whimsical digital downloads for crafters, designers, and creative projects.',
-  keywords: [
-    'watercolor clipart', 'cat clipart', 'woman watercolor art',
-    'peeking animal clipart', 'whimsical clipart', 'junk journal',
-    'digital download', 'PNG clipart', 'printable art',
-    'sublimation design', 'floral clipart', 'birthday card design',
-    'AI watercolor', 'Etsy clipart', 'commercial use clipart',
-  ],
+    'Watercolor clipart sets by SuzyFlowArt: cats, women, flowers, peeking animals and whimsical characters. Instant digital downloads for cards, stickers and shirts.',
   authors: [{ name: 'SuzyFlowArt' }],
   creator: 'SuzyFlowArt',
   publisher: 'SuzyFlowArt',
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     locale: 'en_US',
     siteName: 'Watercolor Clipart',
-    title: 'Watercolor Clipart — AI-Crafted Digital Art',
-    description: '1,600+ AI-crafted watercolor clipart designs by SuzyFlowArt. Instant digital downloads on Etsy.',
-    url: SITE_URL,
+    title: 'Watercolor Clipart by SuzyFlowArt',
+    description: 'Cats, women, flowers, peeking animals and whimsical characters. Instant digital downloads on Etsy.',
     images: [
       {
         url: '/opengraph-image',
@@ -59,7 +48,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Watercolor Clipart by SuzyFlowArt',
-    description: '1,600+ AI-crafted watercolor designs · Star Seller on Etsy',
+    description: 'Cats, women, flowers, peeking animals and whimsical characters.',
     images: ['/opengraph-image'],
   },
   robots: {
@@ -75,6 +64,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: '/favicon-96.png', type: 'image/png', sizes: '96x96' },
       { url: '/favicon.svg', type: 'image/svg+xml' },
     ],
     apple: '/apple-icon.png',
@@ -104,11 +94,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="dns-prefetch" href="https://i.etsystatic.com" />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd()) }}
+          dangerouslySetInnerHTML={jsonLd(organizationJsonLd())}
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd()) }}
+          dangerouslySetInnerHTML={jsonLd(websiteJsonLd())}
         />
       </head>
       <body className="font-sans paper-bg min-h-screen flex flex-col">

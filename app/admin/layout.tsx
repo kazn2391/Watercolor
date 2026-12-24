@@ -1,93 +1,13 @@
-'use client';
+import type { Metadata } from 'next';
+import AdminShell from '@/components/AdminShell';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-
-const TABS = [
-  { href: '/admin', label: 'Ana', icon: '🏠' },
-  { href: '/admin/uret', label: 'Uret', icon: '✨' },
-  { href: '/admin/etsy', label: 'Draft', icon: '📦' },
-  { href: '/admin/doctor', label: 'Doctor', icon: '🩺' },
-  { href: '/admin/reviews', label: 'Review', icon: '💬' },
-  { href: '/admin/prompts', label: 'Prompt', icon: '🎨' },
-  { href: '/admin/sync', label: 'Senkron', icon: '🔄' },
-];
+// Yonetim sayfalari Google'da cikmasin; telefona yukleme dosyasi sadece burada
+export const metadata: Metadata = {
+  title: 'Admin',
+  robots: { index: false, follow: false },
+  manifest: '/admin.webmanifest',
+};
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-
-  return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: '#faf7f2',
-        paddingBottom: 'calc(72px + env(safe-area-inset-bottom))',
-      }}
-    >
-      {/* Ust bar */}
-      <div
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-          background: '#b5835a',
-          color: 'white',
-          padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px',
-          fontSize: 17,
-          fontWeight: 600,
-          letterSpacing: 0.3,
-        }}
-      >
-        SuzyFlowArt Admin
-      </div>
-
-      {/* Icerik */}
-      <div style={{ padding: '0 4px' }}>{children}</div>
-
-      {/* Alt menu */}
-      <nav
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          zIndex: 50,
-          display: 'flex',
-          background: 'white',
-          borderTop: '1px solid #e8e0d5',
-          paddingBottom: 'env(safe-area-inset-bottom)',
-          boxShadow: '0 -2px 12px rgba(0,0,0,0.06)',
-        }}
-      >
-        {TABS.map((tab) => {
-          const active =
-            tab.href === '/admin'
-              ? pathname === '/admin'
-              : pathname.startsWith(tab.href);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 3,
-                padding: '10px 2px 12px',
-                textDecoration: 'none',
-                color: active ? '#b5835a' : '#999',
-                fontSize: 10.5,
-                fontWeight: active ? 700 : 500,
-                background: active ? '#f9f5ef' : 'transparent',
-              }}
-            >
-              <span style={{ fontSize: 20 }}>{tab.icon}</span>
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
-  );
+  return <AdminShell>{children}</AdminShell>;
 }

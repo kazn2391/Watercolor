@@ -1,11 +1,7 @@
-'use client';
-
 import type { Listing } from '@/lib/supabase';
 
 export default function PinShareButton({ listing, compact = false }: { listing: Listing; compact?: boolean }) {
-  const siteUrl = typeof window !== 'undefined'
-    ? window.location.origin
-    : 'https://www.watercolorclipart.org';
+  const siteUrl = 'https://www.watercolorclipart.org';
   const url = `${siteUrl}/listing/${listing.slug}`;
   const text = `${listing.title} — watercolor clipart by SuzyFlowArt`;
   const image = listing.main_image_url || '';
@@ -18,7 +14,6 @@ export default function PinShareButton({ listing, compact = false }: { listing: 
         href={pinterestUrl}
         target="_blank"
         rel="noopener"
-        onClick={(e) => e.stopPropagation()}
         className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-cream/95 backdrop-blur text-clay hover:bg-clay hover:text-cream transition-all shadow-md hover:scale-110"
         aria-label="Save to Pinterest"
         title="Save to Pinterest"

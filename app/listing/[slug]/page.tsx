@@ -1,51 +1,63 @@
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { cache } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
-import { buildListingMetadata, productJsonLd, breadcrumbJsonLd, stripHtml, generateAltText, generateUniqueDescription } from '@/lib/seo';
+import { SITE_URL, buildListingMetadata, productJsonLd, breadcrumbJsonLd, jsonLd, stripHtml, generateAltText, generateUniqueDescription, urunBilgisi, kisaBaslik } from '@/lib/seo';
+import { urunBul, koleksiyonUrunleri } from '@/lib/site-veri';
+import { GIZLI_KATEGORILER } from '@/lib/site-metin';
 import ListingCard from '@/components/ListingCard';
 import PinShareButton from '@/components/PinShareButton';
 
-export const revalidate = 60;
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.watercolorclipart.org';
+export const revalidate = 86400;
+// Bos liste: her urun sayfasi ilk ziyarette uretilip onbellege alinir
+export async function generateStaticParams() { return []; }
+
+const bul = cache(urunBul);
+
+// Bir urun birden fazla kategorideyse en belirgin olani one al
+const ONCELIK = ['shop-bundles', 'peeking-art', 'watercolor-cat-clipart', 'christmas-halloween', 'easter-valentine',
+  'birthday-celebration', 'mystic-religious', 'nursery-art', 'woman-art', 'quirky-whimsical', 'junk-journal-sticker', 'sublimation', 'cliparts'];
+const sira = (slug: string) => (ONCELIK.indexOf(slug) + 1 || 99);
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
-  const { data: listing } = await supabase.from('listings').select('*').eq('slug', params.slug).single();
-  if (!listing) return {};
-  return buildListingMetadata(listing);
+  const { urun } = await bul(params.slug);
+  return urun ? buildListingMetadata(urun) : { robots: { index: false } };
 }
 
 export default async function ListingPage({ params }: { params: { slug: string } }) {
-  const { data: listing } = await supabase.from('listings').select('*').eq('slug', params.slug).single();
+  const { urun: listing, yonlendir } = await bul(params.slug);
   if (!listing) notFound();
+  if (yonlendir) permanentRedirect('/listing/' + listing.slug);
 
+  const aktif = listing.state === 'active';
   const { data: categoryLinks } = await supabase
-    .from('listing_categories').select('categories(id, name, slug)').eq('listing_id', listing.id);
-
-  const categories = (categoryLinks || []).map((cl: any) => cl.categories).filter(Boolean);
+    .from('listing_categories').select('categories(*)').eq('listing_id', listing.id);
+  const categories = (categoryLinks || []).map((cl: any) => cl.categories)
+    .filter((c: any) => c && !GIZLI_KATEGORILER.includes(c.slug))
+    .sort((a: any, b: any) => sira(a.slug) - sira(b.slug));
   const firstCategory = categories[0];
 
-  const { data: relatedLinks } = firstCategory
-    ? await supabase.from('listing_categories').select('listings(*)')
-        .eq('category_id', firstCategory.id).neq('listing_id', listing.id).limit(8)
-    : { data: [] };
+  const related = firstCategory
+    ? (await koleksiyonUrunleri({ slug: firstCategory.slug, ad: firstCategory.name, kategori: firstCategory }, 1, 9))
+        .urunler.filter((u) => u.id !== listing.id).slice(0, 8)
+    : [];
 
-  const related = (relatedLinks || []).map((rl: any) => rl.listings).filter(Boolean);
-
-  const jsonLd = productJsonLd(listing);
+  const productLd = productJsonLd(listing);
   const breadcrumb = breadcrumbJsonLd([
     { name: 'Home', url: SITE_URL },
     ...(firstCategory ? [{ name: firstCategory.name, url: `${SITE_URL}/${firstCategory.slug}` }] : []),
-    { name: listing.title, url: `${SITE_URL}/listing/${listing.slug}` },
+    { name: kisaBaslik(listing.title, 80), url: `${SITE_URL}/listing/${listing.slug}` },
   ]);
 
   const uniqueDesc = generateUniqueDescription(listing);
   const etsyDesc = stripHtml(listing.description || '');
+  const bilgi = urunBilgisi(listing);
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(productLd)} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumb)} />
 
       <section className="pt-6 md:pt-10 pb-12 md:pb-20">
         <div className="container-x">
@@ -58,10 +70,10 @@ export default async function ListingPage({ params }: { params: { slug: string }
               </>
             )}
             <span className="mx-2 text-ink/30">/</span>
-            <span className="text-ink/50">{listing.title.slice(0, 40)}…</span>
+            <span className="text-ink/50">{kisaBaslik(listing.title, 40)}</span>
           </nav>
 
-          <div className="grid lg:grid-cols-12 gap-6 lg:gap-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12">
             <div className="lg:col-span-7">
               <div className="space-y-3">
                 {listing.main_image_url && (
@@ -72,11 +84,12 @@ export default async function ListingPage({ params }: { params: { slug: string }
                 )}
                 {Array.isArray(listing.images) && listing.images.length > 1 && (
                   <div className="grid grid-cols-4 gap-2">
-                    {listing.images.slice(0, 8).map((img: any, i: number) => (
-                      <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-bone">
-                        <Image src={img.url} alt={generateAltText(listing, i)}
-                          fill sizes="200px" className="object-cover" />
-                      </div>
+                    {listing.images.slice(1, 9).map((img: any, i: number) => (
+                      <a key={i} href={img.url_full || img.url} target="_blank" rel="noopener" aria-label={'Open preview ' + (i + 2)}
+                        className="relative aspect-square rounded-xl overflow-hidden bg-bone block">
+                        <Image src={img.url} alt={generateAltText(listing, i + 1)}
+                          fill sizes="(max-width: 1024px) 25vw, 15vw" className="object-cover" />
+                      </a>
                     ))}
                   </div>
                 )}
@@ -92,36 +105,64 @@ export default async function ListingPage({ params }: { params: { slug: string }
                 {listing.title}
               </h1>
 
-              <div className="mt-6 flex items-baseline gap-3">
-                <span className="font-display text-4xl text-ink">${listing.price?.toFixed(2)}</span>
-                {listing.on_sale && listing.original_price && (
-                  <span className="text-ink/40 line-through text-lg">${listing.original_price.toFixed(2)}</span>
-                )}
-              </div>
-              <p className="text-eyebrow mt-1">{listing.currency_code} · Instant digital download</p>
-
-              <div className="mt-8 space-y-3">
-                <a href={listing.etsy_url} target="_blank" rel="noopener" className="button-primary w-full text-base !py-4">
-                  Buy on Etsy →
-                </a>
-                <PinShareButton listing={listing} />
-              </div>
-
-              <p className="mt-4 text-xs text-ink/50 text-center">
-                Secure checkout · Star Seller shop · Instant access after purchase
-              </p>
+              {aktif ? (
+                <>
+                  {listing.price ? (
+                    <>
+                      <div className="mt-6 flex items-baseline gap-3">
+                        <span className="font-display text-4xl text-ink">${listing.price.toFixed(2)}</span>
+                        {listing.on_sale && listing.original_price && (
+                          <span className="text-ink/50 line-through text-lg">${listing.original_price.toFixed(2)}</span>
+                        )}
+                      </div>
+                      <p className="text-eyebrow mt-1">{listing.currency_code} · Instant digital download</p>
+                    </>
+                  ) : null}
+                  <div className="mt-8 space-y-3">
+                    <a href={listing.etsy_url} target="_blank" rel="noopener" className="button-primary w-full text-base !py-4">
+                      Buy on Etsy →
+                    </a>
+                    <PinShareButton listing={listing} />
+                  </div>
+                  <p className="mt-4 text-xs text-ink/60 text-center">
+                    Secure checkout on Etsy · Download right after purchase
+                  </p>
+                </>
+              ) : (
+                <div className="mt-6 p-6 bg-bone rounded-2xl">
+                  <p className="font-medium mb-2">This design is not available right now.</p>
+                  <p className="text-sm text-ink/70 mb-5">Have a look at similar designs below, or browse the full shop.</p>
+                  <Link href={firstCategory ? '/' + firstCategory.slug : '/shop'} className="button-primary">See similar designs</Link>
+                </div>
+              )}
 
               <div className="mt-10 pt-8 border-t border-ink/10">
-                <p className="text-eyebrow mb-3">About this design</p>
+                <h2 className="text-eyebrow mb-3">About this design</h2>
                 <p className="text-ink/80 leading-relaxed">{uniqueDesc}</p>
+                <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+                  {bilgi.adet ? <><dt className="text-ink/60">Designs</dt><dd>{bilgi.adet}</dd></> : null}
+                  {bilgi.format.length > 0 ? <><dt className="text-ink/60">File type</dt><dd>{bilgi.format.join(' and ')}</dd></> : null}
+                  <dt className="text-ink/60">Delivery</dt><dd>Digital download from Etsy, nothing is shipped</dd>
+                </dl>
               </div>
 
               {etsyDesc && etsyDesc.length > 50 && (
                 <div className="mt-8 pt-6 border-t border-ink/10">
-                  <p className="text-eyebrow mb-3">Full details</p>
-                  <p className="text-ink/70 text-sm leading-relaxed whitespace-pre-line line-clamp-[12]">
+                  <h2 className="text-eyebrow mb-3">Full details</h2>
+                  <p className="text-ink/70 text-sm leading-relaxed whitespace-pre-line ">
                     {etsyDesc.slice(0, 1000)}{etsyDesc.length > 1000 ? '…' : ''}
                   </p>
+                </div>
+              )}
+
+              {categories.length > 0 && (
+                <div className="mt-8 pt-6 border-t border-ink/10">
+                  <p className="text-eyebrow mb-3">Find more like this</p>
+                  <div className="flex flex-wrap gap-2">
+                    {categories.map((c: any) => (
+                      <Link key={c.slug} href={'/' + c.slug} prefetch={false} className="pill !text-sm !px-4 !py-2">{c.name}</Link>
+                    ))}
+                  </div>
                 </div>
               )}
 

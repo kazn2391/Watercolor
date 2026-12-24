@@ -2,20 +2,21 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { supabase } from '@/lib/supabase';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: 'Blog — Watercolor Clipart Tips, Guides & Ideas',
+  title: 'Watercolor Clipart Blog: Guides & Craft Ideas',
   description: 'Tutorials and creative ideas for using watercolor clipart in Canva, Cricut, junk journals, wedding invitations, and more.',
   alternates: { canonical: '/blog' },
 };
 
 export default async function BlogIndex() {
-  const { data: posts } = await supabase
+  const { data: posts, error } = await supabase
     .from('blog_posts')
     .select('slug, title, excerpt, published_at, tags')
     .eq('status', 'published')
     .order('published_at', { ascending: false });
+  if (error) throw new Error('blog: ' + error.message);
 
   return (
     <>

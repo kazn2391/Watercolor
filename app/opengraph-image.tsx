@@ -21,16 +21,16 @@ export default async function Image() {
         }}
       >
         <div style={{ fontSize: 32, color: '#a8694a', marginBottom: 20, fontWeight: 500 }}>
-          ✨ Watercolor Clipart
+          Watercolor Clipart
         </div>
-        <div style={{ fontSize: 96, color: '#2c2418', textAlign: 'center', lineHeight: 1.1, fontWeight: 300 }}>
-          Watercolor that <span style={{ color: '#a8694a', fontStyle: 'italic' }}>pops.</span>
+        <div style={{ display: 'flex', fontSize: 96, color: '#2c2418', textAlign: 'center', lineHeight: 1.1, fontWeight: 300 }}>
+          Watercolor that <span style={{ marginLeft: 24, color: '#a8694a', fontStyle: 'italic' }}>pops.</span>
         </div>
-        <div style={{ fontSize: 96, color: '#2c2418', textAlign: 'center', lineHeight: 1.1, fontWeight: 300 }}>
-          Clipart that <span style={{ fontStyle: 'italic' }}>slays.</span>
+        <div style={{ display: 'flex', fontSize: 96, color: '#2c2418', textAlign: 'center', lineHeight: 1.1, fontWeight: 300 }}>
+          Clipart that <span style={{ marginLeft: 24, fontStyle: 'italic' }}>slays.</span>
         </div>
         <div style={{ fontSize: 28, color: '#2c2418', opacity: 0.7, marginTop: 40 }}>
-          1,600+ AI-crafted designs · Star Seller on Etsy
+          Instant digital downloads by SuzyFlowArt
         </div>
       </div>
     ),

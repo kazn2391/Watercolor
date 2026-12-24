@@ -85,9 +85,20 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
       processed += slice.length;
     }
 
-    await updateCategoryCounts(db);
-
     const hasMore = cursor < total;
+
+    // Tum liste islendiyse: Etsy'de artik aktif olmayanlari sitede de kapat
+    let kapatmaNotu = '';
+    if (!hasMore) {
+      try {
+        kapatmaNotu = await kapananlariIsaretle(db, allListings.map((l) => l.listing_id));
+      } catch (err: any) {
+        kapatmaNotu = 'Kapananlar isaretlenemedi: ' + err.message;
+      }
+      errorMessages.push(kapatmaNotu);
+    }
+
+    await updateCategoryCounts(db);
 
     const result: SyncResult = {
       total,
@@ -110,7 +121,7 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
         completed_at: new Date().toISOString(),
         error_message: hasMore
           ? 'Partial OK. Next offset: ' + cursor + ' / ' + total
-          : 'Full sync complete: ' + total + ' listings',
+          : 'Full sync complete: ' + total + ' listings. ' + kapatmaNotu,
       }).eq('id', logId);
     }
 
@@ -192,12 +203,51 @@ async function upsertListing(l: EtsyListing, slugToCategoryId: Map<string, numbe
   return existing ? 'updated' : 'added';
 }
 
+// Etsy'nin aktif listesinde olmayan urunleri 'inactive' yapar. Silmez:
+// urun Etsy'de tekrar acilirsa sonraki senkron kendiliginden geri getirir.
+async function kapananlariIsaretle(db: ReturnType<typeof supabaseAdmin>, aktifIdler: number[]): Promise<string> {
+  const aktif = new Set(aktifIdler.map(Number));
+
+  // Emniyet: Etsy'nin soyledigi toplam ile cekilen liste uyusmuyorsa dokunma
+  const { count: etsyToplam } = await etsy.getActiveListings(1, 0);
+  if (aktif.size === 0 || Math.abs(etsyToplam - aktif.size) > Math.max(5, etsyToplam * 0.01)) {
+    return 'Liste eksik gorundu (' + aktif.size + '/' + etsyToplam + '), kapatma atlandi';
+  }
+
+  const sitede: number[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('listings').select('id').eq('state', 'active')
+      .order('id').range(from, from + 999);
+    if (error) throw error;
+    sitede.push(...(data || []).map((r: any) => Number(r.id)));
+    if (!data || data.length < 1000) break;
+  }
+
+  const kapanan = sitede.filter((id) => !aktif.has(id));
+  // Emniyet: bir seferde sitenin yarisindan fazlasi kapanacaksa bir terslik vardir
+  if (kapanan.length > sitede.length / 2) {
+    return 'Kapanacak urun sayisi cok yuksek (' + kapanan.length + '), kapatma atlandi';
+  }
+  for (let i = 0; i < kapanan.length; i += 100) {
+    const { error } = await db.from('listings')
+      .update({ state: 'inactive', updated_at: new Date().toISOString() })
+      .in('id', kapanan.slice(i, i + 100));
+    if (error) throw error;
+  }
+  return 'Etsy\'de kapanmis ' + kapanan.length + ' urun sitede de kapatildi';
+}
+
+// Sayimi veritabanina yaptirir. (Eskiden satirlar cekilip sayiliyordu ve
+// Supabase'in 1000 satir siniri yuzunden sayilar yanlis cikiyordu.)
 async function updateCategoryCounts(db: ReturnType<typeof supabaseAdmin>) {
-  const { data: counts } = await db.from('listing_categories').select('category_id');
-  if (!counts) return;
-  const tally = new Map<number, number>();
-  for (const row of counts) tally.set(row.category_id, (tally.get(row.category_id) || 0) + 1);
-  for (const [categoryId, count] of tally.entries()) {
-    await db.from('categories').update({ listing_count: count }).eq('id', categoryId);
+  const { data: kategoriler } = await db.from('categories').select('id');
+  for (const k of kategoriler || []) {
+    const { count, error } = await db.from('listings')
+      .select('id, listing_categories!inner(category_id)', { count: 'exact', head: true })
+      .eq('listing_categories.category_id', k.id)
+      .eq('state', 'active');
+    if (!error && count !== null) {
+      await db.from('categories').update({ listing_count: count }).eq('id', k.id);
+    }
   }
 }

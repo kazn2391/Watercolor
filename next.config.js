@@ -2,12 +2,11 @@
 const nextConfig = {
   reactStrictMode: true,
   images: {
-    remotePatterns: [
-      { protocol: 'https', hostname: '**.etsystatic.com', pathname: '/**' },
-      { protocol: 'https', hostname: 'i.etsystatic.com', pathname: '/**' },
-    ],
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: 31536000,
+    // Resimler dogrudan Etsy'nin hazir boylarindan gelir (Vercel kotasi harcanmaz)
+    loader: 'custom',
+    loaderFile: './lib/image-loader.ts',
+    deviceSizes: [794, 1140],
+    imageSizes: [300, 570],
   },
   experimental: {
     optimizePackageImports: ['@supabase/supabase-js', 'lucide-react'],
@@ -52,6 +51,9 @@ const nextConfig = {
         destination: '/sitemap.xml',
         permanent: true,
       },
+      // Bos/cift eski kategoriler
+      { source: '/cat-lovers', destination: '/watercolor-cat-clipart', permanent: true },
+      { source: '/artistic-art', destination: '/shop', permanent: true },
     ];
   },
 };

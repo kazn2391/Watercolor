@@ -6,10 +6,10 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin/', '/api/'],
+        // /admin kendi icinde 'noindex' tasiyor; Google bunu gorebilsin diye burada kapatilmiyor
+        disallow: ['/api/'],
       },
     ],
     sitemap: 'https://www.watercolorclipart.org/sitemap.xml',
-    host: 'https://www.watercolorclipart.org',
   };
 }

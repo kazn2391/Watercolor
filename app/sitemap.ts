@@ -1,50 +1,29 @@
 import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
+import { kategoriOzetleri, temaOzetleri, tumSatirlar } from '@/lib/site-veri';
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.watercolorclipart.org';
 export const revalidate = 3600;
 
+// Hata olursa firlatilir: Next.js eksik bir harita yerine onceki tam haritayi sunar.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
+  const [kategoriler, temalar, urunler, yazilar] = await Promise.all([
+    kategoriOzetleri(),
+    temaOzetleri(),
+    // 1000'er 1000'er TUM aktif urunler
+    tumSatirlar((a, b) => supabase.from('listings').select('slug, etsy_updated_at')
+      .eq('state', 'active').order('id').range(a, b)),
+    tumSatirlar((a, b) => supabase.from('blog_posts').select('slug, published_at')
+      .eq('status', 'published').order('published_at', { ascending: false }).range(a, b)),
+  ]);
 
-  const staticPages: MetadataRoute.Sitemap = [
-    { url: BASE, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
-    { url: `${BASE}/shop`, lastModified: now, changeFrequency: 'daily', priority: 0.9 },
-    { url: `${BASE}/categories`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
-    { url: `${BASE}/blog`, lastModified: now, changeFrequency: 'weekly', priority: 0.7 },
+  return [
+    { url: BASE },
+    { url: BASE + '/shop' },
+    { url: BASE + '/categories' },
+    { url: BASE + '/blog' },
+    ...[...kategoriler, ...temalar].map((k) => ({ url: BASE + '/' + k.slug })),
+    ...yazilar.map((y) => ({ url: BASE + '/blog/' + y.slug, lastModified: y.published_at || undefined })),
+    ...urunler.map((u) => ({ url: BASE + '/listing/' + u.slug, lastModified: u.etsy_updated_at || undefined })),
   ];
-
-  // Kategoriler (DB'den, elle yazmaya gerek yok)
-  let categoryPages: MetadataRoute.Sitemap = [];
-  try {
-    const { data } = await supabase.from('categories').select('slug');
-    if (data) {
-      categoryPages = data.map((c: any) => ({
-        url: `${BASE}/${c.slug}`,
-        lastModified: now,
-        changeFrequency: 'weekly' as const,
-        priority: 0.85,
-      }));
-    }
-  } catch (e) {
-    console.error('sitemap categories failed', e);
-  }
-
-  // Listing sayfalari — slug zaten ID iceriyor
-  let listingPages: MetadataRoute.Sitemap = [];
-  try {
-    const { data } = await supabase.from('listings').select('slug').limit(5000);
-    if (data) {
-      listingPages = data.map((l: any) => ({
-        url: `${BASE}/listing/${l.slug}`,
-        lastModified: now,
-        changeFrequency: 'weekly' as const,
-        priority: 0.6,
-      }));
-    }
-  } catch (e) {
-    console.error('sitemap listings failed', e);
-  }
-
-  return [...staticPages, ...categoryPages, ...listingPages];
 }
