@@ -10,6 +10,9 @@ const nextConfig = {
   },
   experimental: {
     optimizePackageImports: ['@supabase/supabase-js', 'lucide-react'],
+    // Tanitim videosunu ceken arac: pakete gomulmez, yalniz bu adrese eklenir
+    serverComponentsExternalPackages: ['@ffmpeg-installer/ffmpeg'],
+    outputFileTracingIncludes: { '/api/paket/parca': ['./node_modules/@ffmpeg-installer/ffmpeg/**', './node_modules/@ffmpeg-installer/linux-x64/**'] },
   },
   poweredByHeader: false,
   compress: true,

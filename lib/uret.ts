@@ -91,13 +91,13 @@ export function yasakMi(...metin: string[]): boolean {
 }
 
 // ---------------------------------------------------------------- veri
-async function satirOku(id: string): Promise<any | null> {
+export async function satirOku(id: string): Promise<any | null> {
   const { data, error } = await supabaseAdmin().from('etsy_jobs').select('*').eq('id', id).maybeSingle();
   if (error) throw new Error('Veritabani: ' + error.message);
   return data;
 }
 
-async function satirYaz(id: string, status: string, result: any, error: string | null = null) {
+export async function satirYaz(id: string, status: string, result: any, error: string | null = null) {
   const { error: e } = await supabaseAdmin()
     .from('etsy_jobs')
     .upsert({ id, status, result, error, steps: [], updated_at: simdi() });
@@ -105,7 +105,7 @@ async function satirYaz(id: string, status: string, result: any, error: string |
 }
 
 /** Durumu SADECE beklenen durumdaysa degistirir. Iki islemden yalniz biri true alir. */
-async function durumKap(id: string, eski: string, yeni: string): Promise<boolean> {
+export async function durumKap(id: string, eski: string, yeni: string): Promise<boolean> {
   const { data, error } = await supabaseAdmin()
     .from('etsy_jobs')
     .update({ status: yeni, error: null, updated_at: simdi() })
@@ -294,7 +294,7 @@ async function resimGonder(setId: string, set: any, no: number, prompt: string, 
     .eq('status', 'bekliyor');
 }
 
-async function sirayla<T>(liste: T[], ayni: number, is: (x: T) => Promise<void>): Promise<string[]> {
+export async function sirayla<T>(liste: T[], ayni: number, is: (x: T) => Promise<void>): Promise<string[]> {
   const hatalar: string[] = [];
   let i = 0;
   await Promise.all(

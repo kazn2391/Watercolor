@@ -6,10 +6,11 @@ import { usePathname } from 'next/navigation';
 const TABS = [
   { href: '/admin', label: 'Ana', icon: '🏠' },
   { href: '/admin/uret', label: 'Uret', icon: '✨' },
+  { href: '/admin/paket', label: 'Ajanda', icon: '📒' },
   { href: '/admin/etsy', label: 'Draft', icon: '📦' },
   { href: '/admin/doctor', label: 'Doctor', icon: '🩺' },
   { href: '/admin/reviews', label: 'Review', icon: '💬' },
-  { href: '/admin/prompts', label: 'Prompt', icon: '🎨' },
+  { href: '/admin/prompt', label: 'Prompt', icon: '🎨' },
   { href: '/admin/sync', label: 'Senkron', icon: '🔄' },
 ];
 

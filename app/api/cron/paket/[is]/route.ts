@@ -1,0 +1,46 @@
+import { NextResponse } from 'next/server';
+import { setleriOku } from '@/lib/uret';
+import { buyukAc, buyukIcinBos, pAyarOku, paketAc, paketYurut, paketleriOku, taslakBasla, taslaklariAc } from '@/lib/paket';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+// yap    : paketi olmayan en eski hazir setten ajanda paketi yapar
+// taslak : hazir paketin Etsy TASLAKLARINI ikinci dukkanda acar
+// buyuk  : uc tema biriktiyse buyuk paketi ve taslagini hazirlar
+// Hicbiri ilani YAYINLAMAZ. Otomatik kapaliyken hicbiri is yapmaz.
+export async function GET(req: Request, { params }: { params: { is: string } }) {
+  const gizli = process.env.CRON_SECRET;
+  if (!gizli || req.headers.get('authorization') !== 'Bearer ' + gizli) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    if (!(await pAyarOku()).otomatik) return NextResponse.json({ atlandi: 'otomatik kapali' });
+    const paketler = await paketleriOku(100);
+    if (params.is === 'yap') {
+      const var_ = new Set(paketler.map((p) => p.result?.kaynak?.setId));
+      const s = (await setleriOku(20)).reverse().find((x) => ['hazir', 'bitti'].includes(x.status) && x.result.adet >= 10 && !var_.has(x.id));
+      if (!s) return NextResponse.json({ atlandi: 'yeni set yok' });
+      const id = await paketAc({ setId: s.id });
+      await paketYurut(id, 280000);
+      return NextResponse.json({ paket: id });
+    }
+    if (params.is === 'taslak') {
+      const p = paketler.reverse().find((x) => x.status === 'hazir' && !x.error && x.result.tip !== 'buyuk');
+      if (!p) return NextResponse.json({ atlandi: 'hazir paket yok' });
+      await taslakBasla(p.id);
+      await taslaklariAc(p.id, 280000);
+      return NextResponse.json({ paket: p.id });
+    }
+    if (params.is === 'buyuk') {
+      if (buyukIcinBos(paketler).filter((x) => x.status === 'bitti').length < 3) return NextResponse.json({ atlandi: 'uc tema birikmedi' });
+      const id = await buyukAc();
+      await paketYurut(id, 130000);
+      await taslakBasla(id);
+      await taslaklariAc(id, 130000);
+      return NextResponse.json({ paket: id });
+    }
+    return NextResponse.json({ atlandi: params.is });
+  } catch (e: any) {
+    console.error('[paket] cron', params.is, e);
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}

@@ -13,6 +13,8 @@ interface CreateInput {
   materials?: string[];
   styles?: string[];
   shopSectionId?: number;
+  price?: number; // verilmezse clipart fiyati
+  isSupply?: boolean; // hazir urunlerde false
 }
 
 // Taxonomy agacini bir kez cekip bellekte tut (her cagride tekrar cekmesin)
@@ -79,16 +81,20 @@ export async function findTaxonomyIdForMode(categoryMode: string): Promise<numbe
 export async function createDraftListing(input: CreateInput, shopKey: string = 'shop1'): Promise<number> {
   const shopId = getEtsyShopId(shopKey);
 
+  // Etsy bu donemi her yil kaydiriyor (2020_2026 -> 2020_2027). Yeni yilda hangisi
+  // gecerliyse o kullanilir, yoksa 1 Ocak'ta butun taslaklar dururdu.
+  const yil = new Date().getUTCFullYear();
+  const donemler = ['2020_' + yil, '2020_' + (yil - 1), '2020_' + (yil + 1)];
+
   return withEtsyTokenRetry(shopKey, async (token) => {
     const body = new URLSearchParams();
     body.append('quantity', String(FIXED_QUANTITY));
     body.append('title', input.title);
     body.append('description', input.description);
-    body.append('price', String(FIXED_PRICE));
+    body.append('price', String(input.price || FIXED_PRICE));
     body.append('who_made', 'i_did');
-    body.append('when_made', '2020_2026');
     body.append('taxonomy_id', String(input.taxonomyId));
-    body.append('is_supply', 'true');
+    body.append('is_supply', input.isSupply === false ? 'false' : 'true');
     body.append('type', 'download');
     body.append('is_personalizable', 'false');
     body.append('should_auto_renew', 'true');
@@ -105,25 +111,42 @@ export async function createDraftListing(input: CreateInput, shopKey: string = '
       body.append('shop_section_id', String(input.shopSectionId));
     }
 
-    const res = await fetch(
-      ETSY_API + '/shops/' + shopId + '/listings',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + token,
-          'x-api-key': getEtsyApiKeyHeader(),
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: body.toString(),
-      }
-    );
-
-    const data = await res.json();
-    if (!res.ok || !data.listing_id) {
-      throw new Error('createDraftListing basarisiz: ' + JSON.stringify(data).slice(0, 400));
+    let son = '';
+    for (const donem of donemler) {
+      body.set('when_made', donem);
+      const res = await fetch(
+        ETSY_API + '/shops/' + shopId + '/listings',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'x-api-key': getEtsyApiKeyHeader(),
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: body.toString(),
+        }
+      );
+      const data = await res.json();
+      if (res.ok && data.listing_id) return data.listing_id as number;
+      son = JSON.stringify(data).slice(0, 400);
+      if (!/when_made/i.test(son)) break;
     }
-    return data.listing_id as number;
+    throw new Error('createDraftListing basarisiz: ' + son);
   });
+}
+
+/** Tam kategori yoluyla arar: son ad birebir, oncekiler yolun icinde olmali. */
+export async function kategoriBul(yollar: string[][]): Promise<{ id: number; yol: string } | null> {
+  const duz = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
+  const hepsi: { id: number; yol: string[] }[] = [];
+  const gez = (l: any[], ust: string[]) => { for (const n of l || []) { const y = [...ust, n.name || '']; hepsi.push({ id: n.id, yol: y }); gez(n.children, y); } };
+  gez(await getTaxonomyTree(), []);
+  for (const aranan of yollar) {
+    const son = duz(aranan[aranan.length - 1]);
+    const b = hepsi.find((h) => duz(h.yol[h.yol.length - 1]) === son && aranan.every((a) => h.yol.some((y) => duz(y) === duz(a))));
+    if (b) return { id: b.id, yol: b.yol.join(' > ') };
+  }
+  return null;
 }
 
 export async function updateListingProperty(
@@ -205,14 +228,15 @@ export async function uploadListingFile(
   listingId: number,
   pdfBuffer: Buffer,
   fileName: string,
-  shopKey: string = 'shop1'
+  shopKey: string = 'shop1',
+  mimeType: string = 'application/pdf'
 ): Promise<void> {
   const shopId = getEtsyShopId(shopKey);
 
   return withEtsyTokenRetry(shopKey, async (token) => {
     const form = new FormData();
     const bytes = new Uint8Array(pdfBuffer);
-    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const blob = new Blob([bytes], { type: mimeType });
     form.append('file', blob, fileName);
     form.append('name', fileName);
 

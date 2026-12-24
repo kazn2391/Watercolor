@@ -10,9 +10,9 @@ import font from './kapak-font.json';
 // =====================================================================
 
 const BOY = 3000;
-const PEMBE = '#ff5fc4';
-const YESIL = '#c3ff4d';
-const SIYAH = '#0b0b0b';
+export const PEMBE = '#ff5fc4';
+export const YESIL = '#c3ff4d';
+export const SIYAH = '#0b0b0b';
 const F = font as unknown as Record<string, [number, string]>;
 
 export interface KapakGirdi {
@@ -24,7 +24,7 @@ export interface KapakGirdi {
   marka?: string;
 }
 
-interface Kesik {
+export interface Kesik {
   data: Buffer;
   w: number;
   h: number;
@@ -153,7 +153,7 @@ export async function zeminiKes(girdi: Buffer): Promise<Kesik> {
   return { data: png, w: kw, h: kh };
 }
 
-function temizle(t: string): string {
+export function temizle(t: string): string {
   return (t || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -163,14 +163,14 @@ function temizle(t: string): string {
     .trim();
 }
 
-function genislik(t: string): number {
+export function genislik(t: string): number {
   let g = 0;
   for (const c of t) g += F[c] ? F[c][0] : 0;
   return g / 1000;
 }
 
 /** Yazi + arkasindaki renkli kutu. cx: orta nokta, ust: kutunun ust kenari. */
-function kutu(t: string, cx: number, ust: number, boy: number, zemin: string, renk: string, aci: number) {
+export function kutu(t: string, cx: number, ust: number, boy: number, zemin: string, renk: string, aci: number) {
   const yaziG = genislik(t) * boy;
   const kg = yaziG + boy * 0.22;
   const kh = boy * 0.94;
@@ -189,7 +189,7 @@ function kutu(t: string, cx: number, ust: number, boy: number, zemin: string, re
   return { svg, kg, kh };
 }
 
-function sigdir(t: string, enBuyuk: number, enGenis: number): number {
+export function sigdir(t: string, enBuyuk: number, enGenis: number): number {
   const g = genislik(t) || 1;
   return Math.min(enBuyuk, enGenis / (g + 0.22));
 }

@@ -155,3 +155,19 @@ export async function serviceKlasorAc(ad: string, parentId: string): Promise<str
   if (!r.data.id) throw new Error('Drive klasoru acilamadi');
   return r.data.id;
 }
+
+/** Bir klasorun icindeki resimler ve alt klasorler (servis hesabiyla). */
+export async function serviceKlasorIci(folderId: string): Promise<{ id: string; name: string; mimeType: string }[]> {
+  if (!/^[a-zA-Z0-9_-]+$/.test(folderId)) throw new Error('Gecersiz klasor');
+  const drive = getDrive();
+  const o: { id: string; name: string; mimeType: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const r: any = await drive.files.list({
+      q: "'" + folderId + "' in parents and trashed=false", fields: 'nextPageToken, files(id, name, mimeType)', pageSize: 1000, pageToken, orderBy: 'name_natural',
+    });
+    for (const f of r.data.files || []) o.push({ id: f.id, name: f.name || '', mimeType: f.mimeType || '' });
+    pageToken = r.data.nextPageToken || undefined;
+  } while (pageToken && o.length < 5000);
+  return o;
+}
