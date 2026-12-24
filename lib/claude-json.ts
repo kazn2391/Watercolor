@@ -1,6 +1,15 @@
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-4-6';
 
+/** Claude API hatasini anlasilir Turkceye cevirir. */
+export function claudeHatasi(data: any): string {
+  const m = typeof data === 'string' ? data : JSON.stringify(data);
+  if (/credit balance is too low/i.test(m)) {
+    return 'Claude API kredisi bitmis. platform.claude.com adresinde Billing bolumunden kredi yukle, sonra tekrar bas.';
+  }
+  return 'Claude hatasi: ' + m.slice(0, 250);
+}
+
 /** bas konumundaki '{' ile baslayan nesnenin bittigi yeri bulur (yazi icindeki parantezleri saymaz). */
 function nesneSonu(m: string, bas: number): number {
   let derinlik = 0;
@@ -70,7 +79,7 @@ export async function claudeJson(
         cache: 'no-store',
       });
       data = await res.json();
-      if (!res.ok) throw new Error('Claude hatasi: ' + JSON.stringify(data).slice(0, 250));
+      if (!res.ok) throw new Error(claudeHatasi(data));
       if (data.stop_reason !== 'pause_turn') break;
       mesajlar.push({ role: 'assistant', content: data.content });
     }

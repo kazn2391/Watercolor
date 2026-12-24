@@ -240,6 +240,7 @@ export default function UretSayfasi() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={'https://drive.google.com/thumbnail?id=' + s.kapakId + '&sz=w1000'} alt="Kapak" referrerPolicy="no-referrer" style={{ width: '100%', maxWidth: 420, display: 'block', margin: '0 auto 12px', borderRadius: 10, border: '1px solid #ddd' }} />
                 )}
+                {s.uyari && <p style={{ color: '#a60', fontSize: 14 }}>Bozuk resim kontrolü yapılamadı, resimlere kendin bak. Kapak ilk 5 resimle yapıldı. ({s.uyari})</p>}
                 {s.kapakEski && <p style={{ color: '#a60', fontSize: 14 }}>Bir resmi değiştirdin. Kapağı yenile, yoksa kapakta eski resim kalabilir.</p>}
                 <div style={izgara}>{satista.map(kare)}</div>
                 {yedekler.length > 0 && (<><h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Yedekler ({yedekler.length})</h3><div style={izgara}>{yedekler.map(kare)}</div></>)}

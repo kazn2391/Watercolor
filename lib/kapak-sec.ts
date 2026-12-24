@@ -6,6 +6,7 @@ export interface KapakSecim {
   satir1: string;
   satir2: string;
   kusurlu: number[]; // bozuk gorunen resimlerin indeksleri
+  uyari?: string; // yapay zeka bakamadiysa nedeni
 }
 
 const HUCRE = 320;
@@ -70,8 +71,8 @@ export async function kapakIcinSec(resimler: Buffer[], konu: string = ''): Promi
       satir2: String(j.line2 || '').slice(0, 18),
       kusurlu,
     };
-  } catch (e) {
-    // Secim olmazsa kapak yine de yapilsin: ilk 5 resim
-    return yedek;
+  } catch (e: any) {
+    // Secim olmazsa kapak yine de yapilsin: ilk 5 resim, ama nedeni gorunsun
+    return { ...yedek, uyari: String(e.message || e).slice(0, 200) };
   }
 }

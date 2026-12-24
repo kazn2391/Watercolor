@@ -501,6 +501,7 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
     let secim: Awaited<ReturnType<typeof kapakIcinSec>> | null = null;
     if (!set.ayrildi) {
       secim = await kapakIcinSec(buflar, set.konu.tarif);
+      set.uyari = secim.uyari || '';
       const kusurlu = new Set(secim.kusurlu);
       const puanli = iyi.map((_, i) => i).sort((a, b) => Number(kusurlu.has(a)) - Number(kusurlu.has(b)) || a - b);
       // Kapaga secilen temiz resimler her zaman sette kalsin

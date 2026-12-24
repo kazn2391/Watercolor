@@ -13,6 +13,7 @@ import {
   oauthUploadFileToDrive,
 } from '@/lib/drive-oauth-writer';
 import { generateEtsySeo } from '@/lib/ai-seo';
+import { claudeHatasi } from '@/lib/claude-json';
 import { removeBackground } from '@/lib/photoroom';
 import { upscaleToJpeg, buildBaseNameFromTitle } from '@/lib/image-upscaler';
 import { rewritePdfDownloadLink } from '@/lib/pdf-rewrite';
@@ -152,7 +153,7 @@ async function describeImageBuffer(buf: Buffer): Promise<string> {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error('Image analiz hatasi: ' + JSON.stringify(data).slice(0, 200));
+    throw new Error(claudeHatasi(data));
   }
   let t = '';
   for (const b of data.content || []) {

@@ -1,3 +1,5 @@
+import { claudeHatasi } from './claude-json';
+
 interface SeoInput {
   imageDescriptions: string[];
   fileCount: number;
@@ -381,7 +383,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
 
   const data = await res.json();
   if (!res.ok) {
-    throw new Error('AI SEO failed: ' + JSON.stringify(data).slice(0, 300));
+    throw new Error(claudeHatasi(data));
   }
 
   let text = '';
