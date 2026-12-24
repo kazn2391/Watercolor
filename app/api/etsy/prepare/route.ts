@@ -1,3 +1,4 @@
+import { claudeHarcama } from '@/lib/harcama';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -72,6 +73,7 @@ async function describeImageBuffer(buf: Buffer): Promise<string> {
     }),
   });
   const data = await res.json();
+  await claudeHarcama('Resme bakma', data);
   if (!res.ok) throw new Error('Image analiz hatasi: ' + JSON.stringify(data).slice(0, 200));
   let t = '';
   for (const b of data.content || []) {

@@ -57,7 +57,7 @@ export async function kapakIcinSec(resimler: Buffer[], konu: string = ''): Promi
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: sayfa.toString('base64') } },
         { type: 'text', text: soru },
       ],
-      { maxTokens: 500, anahtar: 'pick' }
+      { maxTokens: 500, anahtar: 'pick', is: 'Resim kontrolü ve kapak' }
     );
     const gecerli = (a: any): number[] =>
       Array.from(

@@ -1,3 +1,5 @@
+import { claudeHarcama } from './harcama';
+
 import { ListingDetails, ListingStats } from './etsy-fetch';
 
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
@@ -216,6 +218,7 @@ export async function generateOptimizedSeo(
   });
 
   const data = await res.json();
+  await claudeHarcama('Listing Doctor', data);
   if (!res.ok) {
     throw new Error('AI Doctor failed: ' + JSON.stringify(data).slice(0, 300));
   }

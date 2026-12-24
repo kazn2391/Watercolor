@@ -1,3 +1,4 @@
+import { claudeHarcama } from './harcama';
 import { claudeHatasi } from './claude-json';
 
 interface SeoInput {
@@ -382,6 +383,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   });
 
   const data = await res.json();
+  await claudeHarcama('Başlık, etiket, açıklama', data);
   if (!res.ok) {
     throw new Error(claudeHatasi(data));
   }

@@ -1,3 +1,4 @@
+import { claudeHarcama } from '@/lib/harcama';
 import { NextResponse } from 'next/server';
 import { getEtsyApiKeyHeader, getEtsyShopId } from '@/lib/etsy-auth';
 
@@ -103,6 +104,7 @@ async function generateReplies(reviews: Review[]): Promise<string[]> {
   });
 
   const data = await res.json();
+  await claudeHarcama('Yorum cevabı', data);
   if (!res.ok) {
     throw new Error('Claude hatasi: ' + JSON.stringify(data).slice(0, 250));
   }

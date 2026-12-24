@@ -18,6 +18,7 @@ const girdi: React.CSSProperties = { width: '100%', padding: 12, fontSize: 16, b
 const PEMBE = '#ff5fc4';
 const YESIL = '#c3ff4d';
 
+const para = (n: number) => '$' + (n > 0 && n < 0.01 ? '<0.01' : n.toFixed(2));
 const resimAdres = (r: any) => (r.driveId ? 'https://drive.google.com/thumbnail?id=' + r.driveId + '&sz=w500' : r.url);
 
 export default function UretSayfasi() {
@@ -35,6 +36,8 @@ export default function UretSayfasi() {
   const [kapakSira, setKapakSira] = useState<number[] | null>(null);
   const [s1, setS1] = useState('');
   const [s2, setS2] = useState('');
+  const [kredi, setKredi] = useState<any>(null);
+  const [bakiyeGir, setBakiyeGir] = useState('');
   const acikRef = useRef('');
   acikRef.current = acik;
 
@@ -54,9 +57,19 @@ export default function UretSayfasi() {
     } catch (e) { setMesaj('Bağlantı yok, tekrar deneniyor'); }
   }, []);
 
+  const krediOku = useCallback(async (sifre: string) => {
+    try {
+      const r = await fetch('/api/uret', { method: 'POST', headers: { 'x-admin-key': sifre, 'Content-Type': 'application/json' }, body: JSON.stringify({ is: 'kredi' }) });
+      if (r.ok) setKredi((await r.json()).kredi);
+    } catch (e) {}
+  }, []);
+
   useEffect(() => { oku(pw); }, [pw, acik, oku]);
   const set = v?.setler.find((x: any) => x.id === acik);
   const mesgul = !!v?.setler.some((x: any) => MESGUL.includes(x.status)) || !!v?.resimler.some((r: any) => r.status === 'bekliyor');
+  // Acilista ve her is bittiginde kredi yenilenir
+  const hazir_ = !!v;
+  useEffect(() => { if (hazir_ && !mesgul) krediOku(pw); }, [hazir_, mesgul, pw, krediOku]);
   useEffect(() => {
     if (!mesgul) return;
     const t = setInterval(() => oku(pw), 6000);
@@ -77,6 +90,7 @@ export default function UretSayfasi() {
       if (!r.ok) throw new Error(d.error || 'Hata');
       if (sonra) sonra(d);
       await oku(pw);
+      if (govde.is === 'konu_sec') krediOku(pw);
     } catch (e: any) { setMesaj(e.message); }
     setIs('');
   }
@@ -179,6 +193,44 @@ export default function UretSayfasi() {
       <h1 style={{ fontSize: 24, margin: '6px 4px 14px' }}>Otomatik set üretimi</h1>
       {mesaj && <div role="status" style={{ ...kart, background: '#fff7d6' }}>{mesaj}</div>}
       {!v.falVar && <div style={{ ...kart, background: '#ffe4e4' }}><b>FAL_KEY eksik.</b> Vercel ayarlarına ekleyip Redeploy yapınca çizim açılır.</div>}
+
+      <section style={kart}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h2 style={{ fontSize: 18, margin: 0 }}>Kredi</h2>
+          <button style={{ ...dugme('#eee', '#222'), padding: '8px 14px' }} onClick={() => { setKredi(null); krediOku(pw); }}>Yenile</button>
+        </div>
+        {!kredi ? <p style={{ color: '#666', margin: 0 }}>Bakılıyor…</p> : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+            {([['fal', 'fal.ai', 'Resim ve PNG', 'https://fal.ai/dashboard/billing'], ['claude', 'Claude', 'Konu, yazı, kontrol', 'https://platform.claude.com/settings/billing']] as const).map(([id, ad, ne, link]) => {
+              const k = kredi[id];
+              const az = k.kalan !== null && k.kalan < 1;
+              return (
+                <div key={id} style={{ background: az ? '#ffe4e4' : '#f9f5ef', borderRadius: 10, padding: 14 }}>
+                  <div style={{ fontSize: 14, color: '#555' }}><b style={{ color: '#1c1613' }}>{ad}</b> · {ne}</div>
+                  <div style={{ fontSize: 26, fontWeight: 700, margin: '4px 0' }}>{k.kalan === null ? '—' : (id === 'claude' ? '≈ ' : '') + para(k.kalan)}</div>
+                  <div style={{ fontSize: 13, color: az ? '#a00' : '#666' }}>
+                    {az ? 'Bitmek üzere, yükleme yap' : k.kalan !== null ? 'kaldı' : id === 'fal' ? (k.neden === 'anahtar' ? 'Kalanı görmek için Vercel’e FAL_ADMIN_KEY ekle' : k.neden) : 'Kalan krediyi aşağıya bir kez yaz'}
+                  </div>
+                  <div style={{ fontSize: 14, marginTop: 10 }}>Bugün: <b>≈ {para(k.bugun)}</b><br />Son 30 gün: <b>≈ {para(k.ay)}</b></div>
+                  {k.isler.length > 0 && (
+                    <details style={{ fontSize: 13, marginTop: 8 }}>
+                      <summary style={{ cursor: 'pointer', minHeight: 26 }}>Nereye gitti?</summary>
+                      {k.isler.map((i: any) => <div key={i.ad} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}><span>{i.ad} ({i.adet})</span><span>{para(i.usd)}</span></div>)}
+                    </details>
+                  )}
+                  {id === 'claude' && (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                      <input id="claude-bakiye" aria-label="Claude kalan kredi, dolar" inputMode="decimal" placeholder="Kalan, örnek 9.50" value={bakiyeGir} onChange={(e) => setBakiyeGir(e.target.value)} style={{ ...girdi, marginBottom: 0, minWidth: 0, flex: 1 }} />
+                      <button style={dugme()} disabled={!!is || !bakiyeGir.trim()} onClick={() => yap('bakiye', { is: 'claude_bakiye', tutar: bakiyeGir.replace(',', '.').replace('$', '').trim() }, (d) => { setKredi(d.kredi); setBakiyeGir(''); })}>Kaydet</button>
+                    </div>
+                  )}
+                  <a href={link} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', fontSize: 14, padding: '10px 0 2px' }}>Kredi yükle</a>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>Konular</h2>

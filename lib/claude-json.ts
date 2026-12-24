@@ -1,3 +1,5 @@
+import { claudeHarcama } from './harcama';
+
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-4-6';
 
@@ -49,7 +51,7 @@ export function jsonBul(metin: string, anahtar?: string): any {
 /** Claude'a sorar, JSON cevap doner. Bozuk cevapta bir kez daha dener. */
 export async function claudeJson(
   icerik: any,
-  opt: { maxTokens?: number; tools?: any[]; anahtar?: string } = {}
+  opt: { maxTokens?: number; tools?: any[]; anahtar?: string; is?: string } = {}
 ): Promise<any> {
   let sonHata = '';
   let onceki = '';
@@ -80,6 +82,7 @@ export async function claudeJson(
       });
       data = await res.json();
       if (!res.ok) throw new Error(claudeHatasi(data));
+      await claudeHarcama(opt.is || 'Diğer', data);
       if (data.stop_reason !== 'pause_turn') break;
       mesajlar.push({ role: 'assistant', content: data.content });
     }

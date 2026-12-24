@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { harcamaYaz, PNG_SANIYE } from './harcama';
 
 const FAPIHUB_API = 'https://fapihub.com/v2/rembg/';
 const FAPIHUB_MODEL = process.env.FAPIHUB_MODEL || 'falcon';
@@ -80,6 +81,7 @@ let fapihubKapali = 0;
 async function falIle(upload: Buffer): Promise<Buffer> {
   const key = process.env.FAL_KEY;
   if (!key) throw new Error('FAL_KEY yok');
+  const t = Date.now();
   const res = await fetch('https://fal.run/fal-ai/birefnet/v2', {
     method: 'POST',
     headers: { Authorization: 'Key ' + key, 'Content-Type': 'application/json' },
@@ -98,6 +100,7 @@ async function falIle(upload: Buffer): Promise<Buffer> {
     if (/balance|locked/i.test(metin)) throw new Error('fal.ai bakiyen bitmis, yukleme yap');
     throw new Error('fal.ai PNG ' + res.status + ': ' + metin.slice(0, 150));
   }
+  await harcamaYaz('fal', 'PNG yapma', ((Date.now() - t) / 1000) * PNG_SANIYE);
   let url = '';
   try { url = JSON.parse(metin).image.url; } catch (e) {}
   const h = url ? new URL(url) : null;
