@@ -24,11 +24,10 @@ import {
   hedefElle,
   yasakMi,
   satirOku,
-  TURLER,
+  iptalTarz,
   type Konu,
 } from '@/lib/uret';
 import { siraBaslat, siradaMi } from '@/lib/uret-sira';
-import { GRUPLAR } from '@/lib/uret-dukkan';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -41,7 +40,7 @@ export async function GET(req: Request) {
   if (y) return y;
   try {
     const setId = new URL(req.url).searchParams.get('set');
-    const [ayar, konular, sonSetler, acik, dukkan, tur] = await Promise.all([ayarOku(), konularOku(), setleriOku(), acikSetler(), satirOku('uret_dukkan'), satirOku('uret_tur')]);
+    const [ayar, konular, sonSetler, acik, tur] = await Promise.all([ayarOku(), konularOku(), setleriOku(), acikSetler(), satirOku('uret_tur')]);
     // Son 8 set ve taslagi hala acilmamis eskiler gorunur
     const setler = [...sonSetler, ...acik.filter((x) => x.result.adet >= 10 && !sonSetler.some((y) => y.id === x.id))].sort((x, y) => (x.id < y.id ? 1 : -1));
     let resimler: any[] = [];
@@ -58,10 +57,9 @@ export async function GET(req: Request) {
       konular,
       sirada: acik.filter(siradaMi).length,
       sonIs: tur?.result || null,
-      dukkan: dukkan?.result ? { gun: dukkan.result.gun, satisVar: dukkan.result.satisVar, gruplar: dukkan.result.gruplar } : null,
       setler: setler.map((s) => {
         const { sahneler, ...kalan } = s.result || {};
-        return { id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ...kalan };
+        return { id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ...kalan, iptal: iptalTarz(s.result?.konu) };
       }),
       resimler: resimler.map((x) => ({
         no: x.result.no, tr: x.result.tr, url: x.result.url, driveId: x.result.driveId || '',
@@ -80,7 +78,7 @@ export async function POST(req: Request) {
   try {
     switch (g.is) {
       case 'konu_sec':
-        return NextResponse.json({ konular: await konuSec(TURLER.includes(g.tur) ? g.tur : 'karisik') });
+        return NextResponse.json({ konular: await konuSec() });
 
       case 'sira': {
         const gizli = process.env.CRON_SECRET;
@@ -108,7 +106,6 @@ export async function POST(req: Request) {
         const k: Konu = {
           id: Date.now().toString(36) + '_e', ad, tarif, satir1: '', satir2: '',
           neden: 'Sen ekledin', tarz: g.tarz === 'murekkep' ? 'murekkep' : 'suluboya',
-          grup: GRUPLAR.includes(g.grup) ? g.grup : 'hayvan',
           model: 'zimage', tek: g.tek === true, durum: 'onayli',
         };
         v.konular.unshift(k);

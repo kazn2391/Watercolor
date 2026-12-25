@@ -1,4 +1,4 @@
-import { ayarOku, durumKap, eksikSay, hazirlikCalistir, satirOku, satirYaz, setleriOku } from './uret';
+import { ayarOku, durumKap, eksikSay, hazirlikCalistir, iptalTarz, satirOku, satirYaz, setleriOku } from './uret';
 import { POST as taslakAc } from '@/app/api/etsy/create-draft/route';
 
 // =====================================================================
@@ -11,7 +11,7 @@ import { POST as taslakAc } from '@/app/api/etsy/create-draft/route';
 const SITE = process.env.URET_SITE_URL || 'https://www.watercolorclipart.org';
 export const EN_COK_ADIM = 16;
 
-export const siradaMi = (x: any) => x.status === 'hazir' && !x.error && x.result.adet >= 10 && !x.result.kapakEski;
+export const siradaMi = (x: any) => x.status === 'hazir' && !x.error && x.result.adet >= 10 && !x.result.kapakEski && !iptalTarz(x.result.konu);
 const not = (yazi: string, hata = false) => satirYaz('uret_tur', 'done', { yazi, hata, zaman: new Date().toISOString() });
 
 /** devam: sirada baska is var, hemen yeniden cagir. */

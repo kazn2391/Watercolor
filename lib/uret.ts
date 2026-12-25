@@ -1,7 +1,6 @@
 import { supabaseAdmin } from './supabase';
 import { claudeJson } from './claude-json';
 import { kapakYap } from './kapak';
-import { dukkanOzeti, mevsimlikMi, GRUPLAR, type Grup } from './uret-dukkan';
 import { kapakIcinSec } from './kapak-sec';
 import { webhookImza } from './uret-yetki';
 import { downloadDriveFile } from './drive-reader';
@@ -64,8 +63,6 @@ export interface Konu {
   tarif: string;
   neden: string;
   tarz: 'suluboya' | 'murekkep';
-  grup?: Grup; // cizim tarzini belirler; eski kayitlarda yok, hayvan sayilir
-  mevsimlik?: boolean;
   model: ModelAdi;
   tek?: boolean; // true: butun resimlerde ayni karakter
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
@@ -134,9 +131,16 @@ export async function ayarYaz(yama: Partial<Ayar>): Promise<Ayar> {
   return a;
 }
 
+/**
+ * 25 Aralik 2026 aksami denenip birakilan tarzlar (kadin, quirky, cocuk, esya).
+ * O konular cizilmez, cizilmis setler kendiliginden Etsy taslagina gitmez.
+ */
+export const iptalTarz = (k: any): boolean => ['kadin', 'quirky', 'cocuk', 'diger'].includes(k?.grup);
+
 export async function konularOku(): Promise<{ tarih: string; konular: Konu[] }> {
   const r = await satirOku('uret_konular');
-  return (r && r.result) || { tarih: '', konular: [] };
+  const v = (r && r.result) || { tarih: '', konular: [] };
+  return { ...v, konular: v.konular.filter((k: Konu) => k.durum === 'uretildi' || k.durum === 'red' || !iptalTarz(k)) };
 }
 
 export async function konularYaz(v: { tarih: string; konular: Konu[] }) {
@@ -180,105 +184,58 @@ export async function acikSetler(): Promise<any[]> {
 }
 
 // ---------------------------------------------------------------- 1) konu secimi
-export type KonuTuru = 'karisik' | 'yilboyu' | Exclude<Grup, 'diger'>;
-export const TURLER: KonuTuru[] = ['karisik', 'yilboyu', 'hayvan', 'kadin', 'quirky', 'cocuk'];
-// Karisik listede her turden en cok kac konu: liste hep hayvana kaymasin
-const KOTA: Record<Grup, number> = { hayvan: 3, kadin: 2, quirky: 2, cocuk: 2, diger: 1 };
-const GRUP_ANLAT: Record<Grup, string> = {
-  hayvan: 'animals: funny colorful quirky animals with huge glossy surprised eyes',
-  kadin: 'grown women: elegant whimsical fashion-sketch women, floral, boho, birthday, travel, hobby, profession, self-care and friendship scenes, varied skin tones, hair and ages',
-  quirky: '"Quirky Girls": funny eccentric grown women in a scratchy storybook look, messy hair, big glasses, odd outfits, everyday comedy such as coffee, books, cats, sewing, plants, scooters',
-  cocuk: "children's birthday party: sweet picture-book little kids with cake, balloons, paper crowns, games and party costumes of generic kinds (pirate, explorer, astronaut), plus party props; wholesome, for invitations and party decor",
-  diger: 'other strong clipart subjects without people or animals as the hero: flowers, food, cozy objects, journaling ephemera, garden, kitchen, sewing',
-};
-
 /**
- * Konu onerir: disarida pazarda satani arastirir, icerde kendi dukkanimizin
- * satis kayitlarina bakar. etsy.com BILEREK engelli: Etsy, sayfalarinin izinsiz
- * otomatik taranmasini yasakliyor. Kendi satislarimiz resmi arayuzden gelir.
+ * Pazarda satani arastirir ve 7 konu onerir.
+ * etsy.com BILEREK engelli: Etsy, sayfalarinin izinsiz otomatik taranmasini yasakliyor.
+ * Veri satis arastirma siteleri, trend raporlari ve bloglardan gelir.
  */
-export async function konuSec(tur: KonuTuru = 'karisik'): Promise<Konu[]> {
+export async function konuSec(): Promise<Konu[]> {
   const eski = await konularOku();
-  const [setler, dukkan] = await Promise.all([setleriOku(40), dukkanOzeti()]);
+  const setler = await setleriOku(40);
   const yapilan = Array.from(
     new Set([...setler.map((s) => s.result?.ad), ...eski.konular.map((k) => k.ad)].filter(Boolean))
-  ).slice(0, 80);
-  const tekGrup = (GRUPLAR as readonly string[]).includes(tur) ? (tur as Grup) : null;
-  const adet = tekGrup ? 7 : 10;
-  const enCokMevsim = tur === 'yilboyu' ? 0 : tekGrup ? 1 : 2;
-
-  const bizde = dukkan
-    ? 'OUR OWN SHOP DATA (last ' + dukkan.gun + ' days, from our own sales records' + (dukkan.satisVar ? '' : '; sales could not be read, use favorites only') + '):\n' +
-      GRUPLAR.map((g) => '- ' + g + ': ' + dukkan.gruplar[g].ilan + ' listings' + (dukkan.satisVar ? ', ' + dukkan.gruplar[g].satis + ' sold' : '')).join('\n') +
-      '\nOur strongest listings (group | sold | favorites | title):\n' +
-      dukkan.enler.filter((x) => !tekGrup || x.g === tekGrup).filter((x) => x.s > 0 || x.f > 5).slice(0, 60)
-        .map((x) => x.g + ' | ' + (dukkan.satisVar ? x.s : '?') + ' | ' + x.f + ' | ' + x.b).join('\n') +
-      '\nLearn from it: build a NEW angle next to what already sells for us, never the same set again. A group with few listings but good sales per listing is a gap worth filling.\n'
-    : '';
+  ).slice(0, 60);
 
   const soru =
     'Today is ' + new Date().toISOString().slice(0, 10) + '. You choose clipart set themes for the Etsy shop SuzyFlowArt.\n' +
-    'Research what is selling NOW on Etsy among the top clipart and digital illustration shops: bestseller rankings from Etsy research tools (EtsyHunt / eHunt, Alura, eRank, EverBee blogs), Etsy trend reports, year-round (evergreen) niches for card makers, party planners, sublimation, planners and junk journals.' +
-    (tekGrup ? ' Focus your searches on this kind: ' + GRUP_ANLAT[tekGrup] + '.' : ' Search separately for women / girl clipart, kids birthday party clipart, and evergreen year-round clipart niches, not only animals.') + '\n' +
-    bizde +
-    'Then choose ' + adet + ' themes.\n' +
-    (tekGrup
-      ? 'ALL themes must be of the kind "' + tekGrup + '".\n'
-      : 'Required mix: ' + GRUPLAR.map((g) => KOTA[g] + ' ' + g).join(', ') + '.\n') +
-    'The kinds:\n' + (tekGrup ? [tekGrup] : GRUPLAR).map((g) => '- ' + g + ' = ' + GRUP_ANLAT[g as Grup]).join('\n') + '\n' +
-    (enCokMevsim === 0
-      ? 'Every theme must sell ALL YEAR: no holiday, no season, no single date.\n'
-      : 'At least ' + (adet - enCokMevsim) + ' themes must sell ALL YEAR, tied to no holiday or season (birthday, hobbies, professions, coffee, books, friendship, garden, pets and so on). At most ' + enCokMevsim + ' may be seasonal, and only if the date is 4 to 10 weeks away.\n') +
-    'Shop look: colorful whimsical ink plus vivid watercolor on a white background. Every theme must work as 30 separate pictures.\n' +
-    'HARD RULES: no trademarks, no film, TV, game, toy, sport, music or brand characters, no celebrities, nothing recognisable as someone else\'s character. Never copy one seller\'s design; take only the subject. At most 2 themes with the same animal. No religious, political or adult themes. Women are grown adults in tasteful full outfits; children are only shown fully dressed in innocent play and party scenes.\n' +
+    'Research what is selling NOW on Etsy among the top clipart and digital illustration shops: bestseller rankings from Etsy research tools (EtsyHunt / eHunt, Alura, eRank, EverBee blogs), Etsy trend reports, seasonal selling calendars. Judge the market, not our shop.\n' +
+    'Then choose the 7 strongest themes. Seasonal themes must be listed 4 to 10 weeks before the date; skip seasons that are too late.\n' +
+    'Shop look: funny, colorful, quirky animals and characters with huge glossy surprised eyes, scratchy ink plus vivid watercolor, white background. Every theme must work in that look.\n' +
+    'HARD RULES: no trademarks, no film, TV, game, toy, sport, music or brand characters, no celebrities, nothing recognisable as someone else\'s character. Never copy one seller\'s design; take only the subject. At most 2 themes with the same animal. No religious, political or adult themes.\n' +
     'Do not repeat these: ' + (yapilan.join('; ') || 'none') + '.\n' +
     'For each theme:\n' +
-    '- ad: short Turkish name\n- grup: one of ' + GRUPLAR.join(', ') + '\n- mevsimlik: true only if tied to a holiday or season\n' +
-    '- satir1, satir2: English cover title in two lines, each max 13 letters\n' +
+    '- ad: short Turkish name\n- satir1, satir2: English cover title in two lines, each max 13 letters\n' +
     '- tarif: English, 1-2 sentences, what the 30 pictures show\n' +
-    '- neden: Turkish, one short sentence with the concrete evidence (our own sales or what you found), honest if it is weak\n' +
+    '- neden: Turkish, one short sentence with the concrete evidence you found, honest if it is weak\n' +
     '- tarz: "suluboya" or "murekkep" (pure black ink on white, no color)\n' +
     '- tekKarakter: true if ONE recurring character appears in all scenes, false if every picture has a different animal or person\n' +
-    'Final answer: JSON only, {"konular":[{...' + adet + ' items}]}';
+    'Final answer: JSON only, {"konular":[{...7 items}]}';
 
   const j = await claudeJson(soru, {
-    maxTokens: 8000,
+    maxTokens: 6000,
     anahtar: 'konular',
     is: 'Konu arama',
-    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 7, blocked_domains: ['etsy.com'] }],
+    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, blocked_domains: ['etsy.com'] }],
   });
   const damga = Date.now().toString(36);
-  const say: Record<string, number> = {};
-  let mevsim = 0;
-  const secilen: Konu[] = [];
-  for (const k of Array.isArray(j.konular) ? j.konular : []) {
-    if (!k || !k.ad || !k.tarif || yasakMi(k.ad, k.satir1 || '', k.satir2 || '', k.tarif)) continue;
-    const grup: Grup = tekGrup || ((GRUPLAR as readonly string[]).includes(k.grup) ? k.grup : 'diger');
-    const mevsimlik = k.mevsimlik === true || mevsimlikMi([k.satir1, k.satir2, k.tarif].join(' '));
-    // Kotalar yapay zekaya birakilmaz
-    if (secilen.length >= adet || (!tekGrup && (say[grup] || 0) >= KOTA[grup] + (tur === 'yilboyu' ? 1 : 0)) || (mevsimlik && mevsim >= enCokMevsim)) continue;
-    say[grup] = (say[grup] || 0) + 1;
-    if (mevsimlik) mevsim++;
-    secilen.push({
-      id: damga + '_' + secilen.length,
+  const konular: Konu[] = (Array.isArray(j.konular) ? j.konular : [])
+    .filter((k: any) => k && k.ad && k.tarif && !yasakMi(k.ad, k.satir1 || '', k.satir2 || '', k.tarif))
+    .slice(0, 7)
+    .map((k: any, i: number) => ({
+      id: damga + '_' + i,
       ad: String(k.ad).slice(0, 80),
       satir1: String(k.satir1 || '').slice(0, 18),
       satir2: String(k.satir2 || '').slice(0, 18),
       tarif: String(k.tarif).slice(0, 600),
       neden: String(k.neden || '').slice(0, 300),
       tarz: k.tarz === 'murekkep' ? 'murekkep' : 'suluboya',
-      grup, mevsimlik,
       model: 'zimage',
       tek: k.tekKarakter === true,
       durum: 'bekliyor',
-    });
-  }
-  if (secilen.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
-  // Turler donusumlu dizilir: otomatik cizim listeyi bastan alir, ust uste hep ayni tur cikmasin
-  const konular: Konu[] = [];
-  for (let i = 0; konular.length < secilen.length; i++) for (const g of GRUPLAR) { const x = secilen.filter((k) => k.grup === g)[i]; if (x) konular.push(x); }
-  // Onaylanmis ama henuz cizilmemis konular kaybolmasin. Arama surerken verilen onaylar icin liste yeniden okunur
-  const kalan = (await konularOku()).konular.filter((k) => k.durum === 'onayli');
+    }));
+  if (konular.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
+  // Onaylanmis ama henuz cizilmemis konular kaybolmasin
+  const kalan = eski.konular.filter((k) => k.durum === 'onayli');
   await konularYaz({ tarih: simdi(), konular: [...kalan, ...konular] });
   return konular;
 }
@@ -290,29 +247,6 @@ const TARZ_MUREKKEP =
   'Funny hand-inked style clipart, pure black pen and ink on white, dense scratchy cross-hatching, wild uneven fur strokes, strong contrast, no color, no gray wash.';
 const GOZ =
   'Huge round glossy expressive eyes with bright highlights, hilarious and endearing expression, strong eye contact.';
-// Kisi cizimleri: hayvan tarifi (kurk, dev goz) insanda cirkin durur
-const KISI: Partial<Record<Grup, { renkli: string; siyah: string; yuz: string }>> = {
-  kadin: {
-    renkli: 'Elegant whimsical fashion-sketch clipart of grown women, loose vivid watercolor washes with confident fine black ink linework, flowing fabric, soft pigment blooms, bright accents, crisp detail.',
-    siyah: 'Elegant hand-inked style fashion-sketch clipart of grown women, pure black pen lines on white, flowing fabric, fine hatching, no color, no gray wash.',
-    yuz: 'Grown adult woman with natural adult proportions, beautiful expressive face, clear friendly eyes, correct hands with five fingers, tasteful full outfit.',
-  },
-  quirky: {
-    renkli: 'Funny quirky storybook clipart of an eccentric grown woman, messy scratchy black pen and ink linework, wild tangled hair, vivid watercolor splashes, visible pigment blooms, crisp fine detail.',
-    siyah: 'Funny quirky storybook clipart of an eccentric grown woman, pure black scratchy pen and ink on white, wild tangled hair, dense cross-hatching, no color, no gray wash.',
-    yuz: 'Clearly an adult woman, big round expressive eyes, hilarious endearing expression, long thin legs, correct hands with five fingers, full playful outfit.',
-  },
-  cocuk: {
-    renkli: "Sweet picture-book clipart for a children's birthday party, soft bright watercolor with fine ink outlines, cheerful candy colors, gentle pigment blooms, crisp detail.",
-    siyah: "Sweet picture-book clipart for a children's birthday party, clean black ink outlines on white, no color, no gray wash.",
-    yuz: 'Innocent joyful expression, rosy cheeks, happy eyes, correct hands with five fingers, children fully dressed in cute everyday party clothes.',
-  },
-  diger: {
-    renkli: 'Whimsical storybook clipart, vivid watercolor with loose black pen and ink linework, bright color splashes, visible pigment blooms, crisp fine detail.',
-    siyah: 'Whimsical hand-inked style clipart, pure black pen and ink on white, fine cross-hatching, no color, no gray wash.',
-    yuz: '',
-  },
-};
 const SON =
   'Whole subject fully visible, centered with wide empty margins, isolated on a plain pure white background, no text, no letters, no frame, no watermark.';
 
@@ -323,11 +257,6 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
     (tek
       ? 'One recurring character appears in every scene. "karakter": an exact, short English description of it (species, fur colors, markings, one signature accessory). Do not repeat that description inside the scenes, call it "the character". In about 6 scenes show 2 to 5 of them together.\n'
       : 'There is no recurring character: every scene shows a DIFFERENT animal or subject with a different face, mood and pose. "karakter": "". Describe the subject fully in each scene.\n') +
-    (konu.grup === 'kadin' || konu.grup === 'quirky'
-      ? 'Every person is a grown adult woman in a tasteful full outfit; say "woman" in the scene. ' + (tek ? '' : 'Vary skin tones, hair, body types and ages. ') + 'Mostly one woman per picture.\n'
-      : konu.grup === 'cocuk'
-        ? 'Little kids at an innocent birthday party, always fully dressed in party clothes or generic costumes: cake, balloons, gifts, games, music, dancing. ' + (tek ? '' : 'Mix boys and girls, skin tones and hair. ') + 'About 8 of the pictures show only party objects without a child. No water, bath, bed or swim scenes.\n'
-        : konu.grup === 'diger' ? 'The objects are the hero: no people, no animals as main subject.\n' : '') +
     'Mix emotions: fun, play, longing, calm, pride, love, mischief, surprise, teamwork. Simple readable poses, few props, max 35 words per scene. Nothing that could look like blood or injury. No text in the image. No trademarks or known characters.\n' +
     'JSON only: {"karakter":"","sahneler":[{"tr":"short Turkish title","en":"English scene"}]}';
   const j = await claudeJson(soru, { maxTokens: 6000, anahtar: 'sahneler', is: 'Sahne yazma' });
@@ -340,12 +269,11 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
 }
 
 function promptKur(konu: Konu, karakter: string, sahne: string): string {
-  const kisi = konu.grup ? KISI[konu.grup] : undefined;
   return [
-    kisi ? (konu.tarz === 'murekkep' ? kisi.siyah : kisi.renkli) : konu.tarz === 'murekkep' ? TARZ_MUREKKEP : TARZ_SULUBOYA,
+    konu.tarz === 'murekkep' ? TARZ_MUREKKEP : TARZ_SULUBOYA,
     karakter ? 'The character: ' + karakter + '.' : '',
     'Scene: ' + sahne,
-    kisi ? kisi.yuz : GOZ,
+    GOZ,
     SON,
   ].filter(Boolean).join(' ');
 }
