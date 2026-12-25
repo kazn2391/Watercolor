@@ -22,8 +22,11 @@ import {
   hedefBul,
   hedefElle,
   yasakMi,
+  satirOku,
+  TURLER,
   type Konu,
 } from '@/lib/uret';
+import { GRUPLAR } from '@/lib/uret-dukkan';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -36,7 +39,7 @@ export async function GET(req: Request) {
   if (y) return y;
   try {
     const setId = new URL(req.url).searchParams.get('set');
-    const [ayar, konular, setler] = await Promise.all([ayarOku(), konularOku(), setleriOku()]);
+    const [ayar, konular, setler, dukkan] = await Promise.all([ayarOku(), konularOku(), setleriOku(), satirOku('uret_dukkan')]);
     let resimler: any[] = [];
     if (setMi(setId)) {
       resimler = await resimleriOku(setId);
@@ -49,6 +52,7 @@ export async function GET(req: Request) {
       falVar: !!process.env.FAL_KEY,
       ayar,
       konular,
+      dukkan: dukkan?.result ? { gun: dukkan.result.gun, satisVar: dukkan.result.satisVar, gruplar: dukkan.result.gruplar } : null,
       setler: setler.map((s) => {
         const { sahneler, ...kalan } = s.result || {};
         return { id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ...kalan };
@@ -70,7 +74,7 @@ export async function POST(req: Request) {
   try {
     switch (g.is) {
       case 'konu_sec':
-        return NextResponse.json({ konular: await konuSec() });
+        return NextResponse.json({ konular: await konuSec(TURLER.includes(g.tur) ? g.tur : 'karisik') });
 
       case 'konu_durum': {
         const v = await konularOku();
@@ -91,6 +95,7 @@ export async function POST(req: Request) {
         const k: Konu = {
           id: Date.now().toString(36) + '_e', ad, tarif, satir1: '', satir2: '',
           neden: 'Sen ekledin', tarz: g.tarz === 'murekkep' ? 'murekkep' : 'suluboya',
+          grup: GRUPLAR.includes(g.grup) ? g.grup : 'hayvan',
           model: 'zimage', tek: g.tek === true, durum: 'onayli',
         };
         v.konular.unshift(k);

@@ -21,6 +21,8 @@ const YESIL = '#c3ff4d';
 const para = (n: number) => '$' + (n > 0 && n < 0.01 ? '<0.01' : n.toFixed(2));
 const resimAdres = (r: any) => (r.driveId ? 'https://drive.google.com/thumbnail?id=' + r.driveId + '&sz=w500' : r.url);
 
+const GRUP_AD: Record<string, string> = { hayvan: 'Hayvanlar', kadin: 'Kadınlar', quirky: 'Quirky Girls', cocuk: 'Çocuk partisi', diger: 'Diğer' };
+
 export default function UretSayfasi() {
   const [pw, setPw] = useState('');
   const [girdiPw, setGirdiPw] = useState('');
@@ -29,6 +31,8 @@ export default function UretSayfasi() {
   const [mesaj, setMesaj] = useState('');
   const [is, setIs] = useState('');
   const [yeniKonu, setYeniKonu] = useState('');
+  const [konuTur, setKonuTur] = useState('karisik');
+  const [yeniGrup, setYeniGrup] = useState('hayvan');
   const [yeniTarz, setYeniTarz] = useState('suluboya');
   const [yeniModel, setYeniModel] = useState('farkli');
   const [hedefLink, setHedefLink] = useState('');
@@ -235,10 +239,28 @@ export default function UretSayfasi() {
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>Konular</h2>
         <p style={{ fontSize: 14, color: '#666', margin: '0 0 12px' }}>
-          Sistem pazarda satanları araştırıp 7 konu önerir. Telifli konuları eler.
+          Önce kendi Etsy satışlarına, sonra pazarda satanlara bakar. Telifli konuları eler.
         </p>
+        {v.dukkan && (
+          <div style={{ background: '#faf7f2', borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 14 }}>
+            <b>Dükkânında son {v.dukkan.gun} gün</b>
+            {Object.keys(GRUP_AD).map((g) => {
+              const x = v.dukkan.gruplar[g];
+              return <div key={g} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4 }}><span>{GRUP_AD[g]}</span><span>{x.ilan} ilan{v.dukkan.satisVar ? ', ' + x.satis + ' satış' : ''}</span></div>;
+            })}
+          </div>
+        )}
+        <label htmlFor="konu-tur" style={{ fontSize: 14 }}>Ne tür konu arasın?</label>
+        <select id="konu-tur" value={konuTur} disabled={!!is} onChange={(e) => setKonuTur(e.target.value)} style={{ ...girdi, marginTop: 4 }}>
+          <option value="karisik">Karışık, hepsinden biraz</option>
+          <option value="yilboyu">Yalnız yıl boyu satanlar</option>
+          <option value="kadin">Kadınlar</option>
+          <option value="quirky">Quirky Girls</option>
+          <option value="cocuk">Çocuk partisi</option>
+          <option value="hayvan">Hayvanlar</option>
+        </select>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          <button style={dugme()} disabled={!!is} onClick={() => yap('konu', { is: 'konu_sec' })}>
+          <button style={dugme()} disabled={!!is} onClick={() => yap('konu', { is: 'konu_sec', tur: konuTur })}>
             {is === 'konu' ? 'Araştırıyor, 1-2 dakika…' : 'Yeni konu bul'}
           </button>
           {konular.some((k: any) => k.durum === 'bekliyor') && (
@@ -250,7 +272,7 @@ export default function UretSayfasi() {
             <b>{k.ad}</b> {k.durum === 'onayli' && <span style={{ background: YESIL, borderRadius: 6, padding: '1px 7px', fontSize: 12 }}>onaylı</span>}
             <div style={{ fontSize: 14, color: '#555', margin: '4px 0' }}>{k.neden}</div>
             <div style={{ fontSize: 13, color: '#888', marginBottom: 8 }}>
-              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {(k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
+              {k.grup && <>{GRUP_AD[k.grup]} · {k.mevsimlik ? 'Mevsimlik' : 'Yıl boyu'} · </>}{k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {(k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id }, (d) => setiAc(d.setId))}>35 resim çiz</button>
@@ -263,7 +285,10 @@ export default function UretSayfasi() {
         <details style={{ borderTop: '1px solid #eee', paddingTop: 12 }}>
           <summary style={{ cursor: 'pointer', fontWeight: 700, minHeight: 30 }}>Kendi konumu ekle</summary>
           <div style={{ marginTop: 10 }}>
-            <input id="yeni-konu" aria-label="Konu" placeholder="Örnek: kapı arkasından bakan şaşkın hayvanlar" value={yeniKonu} onChange={(e) => setYeniKonu(e.target.value)} style={girdi} />
+            <input id="yeni-konu" aria-label="Konu" placeholder="Örnek: kahve içen komik kadınlar" value={yeniKonu} onChange={(e) => setYeniKonu(e.target.value)} style={girdi} />
+            <select id="yeni-grup" aria-label="Ne çizilecek" value={yeniGrup} onChange={(e) => setYeniGrup(e.target.value)} style={girdi}>
+              {Object.keys(GRUP_AD).map((g) => <option key={g} value={g}>{GRUP_AD[g]}</option>)}
+            </select>
             <select id="yeni-tarz" aria-label="Tarz" value={yeniTarz} onChange={(e) => setYeniTarz(e.target.value)} style={girdi}>
               <option value="suluboya">Renkli suluboya</option>
               <option value="murekkep">Siyah mürekkep</option>
@@ -272,7 +297,7 @@ export default function UretSayfasi() {
               <option value="farkli">Her resimde farklı karakter</option>
               <option value="tek">30 resimde aynı karakter</option>
             </select>
-            <button style={dugme()} disabled={!!is || !yeniKonu.trim()} onClick={() => yap('ekle', { is: 'konu_ekle', ad: yeniKonu, tarz: yeniTarz, tek: yeniModel === 'tek' }, () => setYeniKonu(''))}>Konuyu ekle</button>
+            <button style={dugme()} disabled={!!is || !yeniKonu.trim()} onClick={() => yap('ekle', { is: 'konu_ekle', ad: yeniKonu, grup: yeniGrup, tarz: yeniTarz, tek: yeniModel === 'tek' }, () => setYeniKonu(''))}>Konuyu ekle</button>
           </div>
         </details>
       </section>
