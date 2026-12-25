@@ -166,6 +166,19 @@ export async function setleriOku(adet: number = 8): Promise<any[]> {
   return data || [];
 }
 
+/** Taslagi henuz acilmamis setler (panel icin: butun gecmisi okumadan). */
+export async function acikSetler(): Promise<any[]> {
+  const { data, error } = await supabaseAdmin()
+    .from('etsy_jobs')
+    .select('id, status, result, error, updated_at')
+    .like('id', 'uret\\_set\\_%')
+    .in('status', ['hazir', 'hazirlik', 'taslak'])
+    .order('id', { ascending: false })
+    .limit(40);
+  if (error) throw new Error('Veritabani: ' + error.message);
+  return data || [];
+}
+
 // ---------------------------------------------------------------- 1) konu secimi
 export type KonuTuru = 'karisik' | 'yilboyu' | Exclude<Grup, 'diger'>;
 export const TURLER: KonuTuru[] = ['karisik', 'yilboyu', 'hayvan', 'kadin', 'quirky', 'cocuk'];

@@ -13,6 +13,7 @@ import {
   setAc,
   setCiz,
   setleriOku,
+  acikSetler,
   resimleriOku,
   kapakYenile,
   resimYenile,
@@ -26,6 +27,7 @@ import {
   TURLER,
   type Konu,
 } from '@/lib/uret';
+import { siraBaslat, siradaMi } from '@/lib/uret-sira';
 import { GRUPLAR } from '@/lib/uret-dukkan';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +41,9 @@ export async function GET(req: Request) {
   if (y) return y;
   try {
     const setId = new URL(req.url).searchParams.get('set');
-    const [ayar, konular, setler, dukkan] = await Promise.all([ayarOku(), konularOku(), setleriOku(), satirOku('uret_dukkan')]);
+    const [ayar, konular, sonSetler, acik, dukkan, tur] = await Promise.all([ayarOku(), konularOku(), setleriOku(), acikSetler(), satirOku('uret_dukkan'), satirOku('uret_tur')]);
+    // Son 8 set ve taslagi hala acilmamis eskiler gorunur
+    const setler = [...sonSetler, ...acik.filter((x) => x.result.adet >= 10 && !sonSetler.some((y) => y.id === x.id))].sort((x, y) => (x.id < y.id ? 1 : -1));
     let resimler: any[] = [];
     if (setMi(setId)) {
       resimler = await resimleriOku(setId);
@@ -52,6 +56,8 @@ export async function GET(req: Request) {
       falVar: !!process.env.FAL_KEY,
       ayar,
       konular,
+      sirada: acik.filter(siradaMi).length,
+      sonIs: tur?.result || null,
       dukkan: dukkan?.result ? { gun: dukkan.result.gun, satisVar: dukkan.result.satisVar, gruplar: dukkan.result.gruplar } : null,
       setler: setler.map((s) => {
         const { sahneler, ...kalan } = s.result || {};
@@ -75,6 +81,13 @@ export async function POST(req: Request) {
     switch (g.is) {
       case 'konu_sec':
         return NextResponse.json({ konular: await konuSec(TURLER.includes(g.tur) ? g.tur : 'karisik') });
+
+      case 'sira': {
+        const gizli = process.env.CRON_SECRET;
+        if (!gizli) return hata('CRON_SECRET yok');
+        waitUntil(siraBaslat(gizli, 1));
+        return NextResponse.json({ ok: true });
+      }
 
       case 'konu_durum': {
         const v = await konularOku();

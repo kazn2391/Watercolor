@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
 const DURUM: Record<string, string> = {
   plan: 'Sahneler yazılıyor', ciziliyor: 'Resimler çiziliyor',
-  kapak: 'En iyiler seçiliyor, kapak ve Drive hazırlanıyor', hazir: 'Hazır, kontrolünü bekliyor', hazirlik: 'Resimler büyütülüyor, PNG yapılıyor',
+  kapak: 'En iyiler seçiliyor, kapak ve Drive hazırlanıyor', hazir: 'Hazır', hazirlik: 'Resimler büyütülüyor, PNG yapılıyor',
   taslak: 'Resimler büyütülüyor ve Etsy taslağı açılıyor (4-5 dakika)', bitti: 'Etsy taslağı açıldı', hata: 'Hata',
 };
 const MESGUL = ['plan', 'ciziliyor', 'kapak', 'hazirlik', 'taslak'];
@@ -304,12 +304,17 @@ export default function UretSayfasi() {
 
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 8px' }}>Setler</h2>
+        <div style={{ background: '#faf7f2', borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 14 }}>
+          <b>{v.sirada > 0 ? v.sirada + ' set taslak sırasında' : 'Taslak sırası boş'}</b>
+          {v.sonIs && <div style={{ marginTop: 4, color: v.sonIs.hata ? '#b00' : '#555' }}>{new Date(v.sonIs.zaman).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · {v.sonIs.yazi}</div>}
+          {v.sirada > 0 && a.otoTaslak && a.denemeOnay && <button style={{ ...dugme(), width: '100%', marginTop: 10 }} disabled={!!is} onClick={() => yap('sira', { is: 'sira' }, () => setMesaj('Başladı. Sıradaki setlerin taslakları tek tek açılıyor, sayfayı kapatabilirsin.'))}>{is === 'sira' ? 'Başlıyor…' : 'Taslakları şimdi açmaya başla'}</button>}
+        </div>
         {v.setler.length === 0 && <p style={{ color: '#666', margin: 0 }}>Henüz set yok. Bir konuda “3’lük deneme” ile başla.</p>}
         {v.setler.map((s: any) => (
           <div key={s.id} style={{ borderTop: '1px solid #eee' }}>
             <button onClick={() => setiAc(s.id)} aria-expanded={acik === s.id} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '14px 0', fontSize: 15, color: 'inherit' }}>
               <b>{s.numara ? s.numara + ' · ' : ''}{s.ad}</b> <span style={{ color: '#888' }}>{s.adet < 10 ? '(deneme)' : ''}</span>
-              <div style={{ fontSize: 13, color: s.status === 'hata' ? '#c00' : '#666', marginTop: 3 }}>{DURUM[s.status] || s.status}{s.error ? ': ' + s.error : ''}</div>
+              <div style={{ fontSize: 13, color: s.status === 'hata' ? '#c00' : '#666', marginTop: 3 }}>{s.status === 'hazir' && s.adet >= 10 && !s.error ? (s.kapakEski ? 'Kapağını yenile, sonra taslağı açılır' : a.otoTaslak ? 'Hazır, Etsy taslağı sırasında' : 'Hazır') : DURUM[s.status] || s.status}{s.error ? ': ' + s.error : ''}</div>
             </button>
             {acik === s.id && (
               <div style={{ paddingBottom: 16 }}>
@@ -377,11 +382,11 @@ export default function UretSayfasi() {
         <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>Ayarlar</h2>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
           <input type="checkbox" checked={a.otomatik} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otomatik: e.target.checked })} style={{ width: 22, height: 22 }} />
-          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>{a.denemeOnay ? 'Gün boyu onayladığın konuları sırayla çizer, taslağını açar. Yayınlamaz.' : 'Önce 3’lük deneme yap ve “Denemeyi beğendim”e bas.'}</span></span>
+          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>{a.denemeOnay ? 'Onayladığın konuları gün boyu çizer, taslaklarını açar. Yayınlamaz.' : 'Önce 3’lük deneme yap ve “Denemeyi beğendim”e bas.'}</span></span>
         </label>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
           <input type="checkbox" checked={!!a.otoTaslak} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otoTaslak: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
-          <span><b>Hazır setlerin taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Senin ürettiklerin de gün boyu sırayla Etsy taslağına gider. Yayınlamaz.</span></span>
+          <span><b>Hazır setlerin taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Hazır olan her set sırayla Etsy taslağına gider, sayı sınırı yok. Yayınlamaz.</span></span>
         </label>
         <label htmlFor="gun-sinir" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde en çok kaç set çizsin?</label>
         <select id="gun-sinir" value={a.gunSinir} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunSinir: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>
