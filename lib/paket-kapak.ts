@@ -5,14 +5,14 @@ import { ajandaCiz, AW, AH } from './paket-ajanda';
 import { type Malzeme, ayraclar, cikartma, desenler, etiketler, kitSayfalari, kucult, kutula, okumaSayfalari } from './paket-baski';
 
 // Dort urunun kapaklari ve ic gorselleri. Kapakta yalniz pakette gercekten olan sey gosterilir.
-const S = 3000;
-const SIYAH = '#17130f';
-const jpg = (b: string, olcek = 1) =>
+export const S = 3000;
+export const SIYAH = '#17130f';
+export const jpg = (b: string, olcek = 1) =>
   svgCiz('<rect width="' + S + '" height="' + S + '" fill="' + ZEMIN + '"/>' + b, S, S, olcek).flatten({ background: ZEMIN })
     .withMetadata({ density: 300 }).jpeg({ quality: 91 }).toBuffer();
 
 /** Basligi sigacak boyda renkli kutuya yazar. */
-function bas(t: string, y: number, enB: number, renk: string, yazi = '#ffffff', aci = -1, cx = S / 2, gen = 2760) {
+export function bas(t: string, y: number, enB: number, renk: string, yazi = '#ffffff', aci = -1, cx = S / 2, gen = 2760) {
   const m = temizle(t.toUpperCase());
   const b = sigdir(m, enB, gen);
   const k = kutu(m, cx, y, b, renk, yazi, aci);

@@ -17,8 +17,10 @@ import { cikartma, desenler, kitSayfalari, letterPdf, okumaSayfalari, type Malze
 import { ajandaGorselleri, buyukKapak, kitGorselleri, okumaGorselleri, paketKapagi } from './paket-kapak';
 import { videoYap } from './paket-video';
 import { adimlar, kilavuzYap } from './paket-kilavuz';
+import { modelPdf, modelSunum } from './paket-model-sunum';
+import { modelleriOku } from './paket-arastir';
 import { zipAc, zipYap } from './paket-zip';
-import { aciklama, yazilariYaz, type Bilgi, type Urun, type Yazi } from './paket-seo';
+import { aciklama, modelAciklama, modelYazisi, yazilariYaz, type Bilgi, type Urun, type Yazi } from './paket-seo';
 
 // =====================================================================
 // AJANDA PAKETI (ikinci dukkan)
@@ -37,7 +39,7 @@ const ETSY_DOSYA_SINIRI = 20 * 1024 * 1024;
 
 export interface PaketAyar {
   otomatik: boolean;
-  fiyat: Record<Urun, number>;
+  fiyat: Record<Urun | 'model', number>;
   kullanimAjanda: string;
   kullanimBaski: string; // okuma seti
   kullanimKit: string;
@@ -45,7 +47,7 @@ export interface PaketAyar {
 }
 const VARSAYILAN: PaketAyar = {
   otomatik: false,
-  fiyat: { ajanda: 9.99, okuma: 4.99, kit: 5.99, paket: 14.99, buyuk: 29.99 },
+  fiyat: { ajanda: 9.99, okuma: 4.99, kit: 5.99, paket: 14.99, buyuk: 29.99, model: 6.99 },
   kullanimAjanda: '', kullanimBaski: '', kullanimKit: '', kokId: '',
 };
 
@@ -406,6 +408,17 @@ async function parcaUret(p: any, kod: string): Promise<any> {
     case 'gpaket': return gorseller([await paketKapagi(m, yil)], 'bundle');
     case 'video': return { video: await kaydet(p, 'calismaId', 'planner-video.mp4', await videoYap(m, yil, p.sayfaTop, p.yil2 || null), 'video/mp4') };
   }
+  if (kod.startsWith('m_')) {
+    const md = (await modelleriOku()).find((x) => x.kod === kod.slice(2));
+    if (!md) throw new Error('Model bulunamadi');
+    const a = await pAyarOku();
+    const pdf = await modelPdf(m, md), s = await modelSunum(m, md, adimlar(a.kullanimAjanda));
+    // Musteri klasorune KONMAZ: buyuk paket alan o klasoru goruyor, bu urunler ayri satiliyor
+    const dosya: any[] = [await kaydet(p, 'calismaId', dosyaAd(p, md.ad.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf'), pdf, PDF)];
+    if (s.kilavuz) dosya.unshift({ ...(await kaydet(p, 'calismaId', 'How-To-Use-' + md.kod + '.pdf', s.kilavuz, PDF)), ad: 'Start-Here-How-To-Use.pdf' });
+    const { gorsel } = await gorseller(s.resimler, md.kod);
+    return { dosya, gorsel, video: await kaydet(p, 'calismaId', md.kod + '-video.mp4', s.video, 'video/mp4'), ad: md.ad, tr: md.tr, kilavuz: !!s.kilavuz };
+  }
   if (kod === 'kilavuz') {
     const a = await pAyarOku();
     const k = await kilavuzYap({ m, yil, yil2: p.yil2 || null, ajanda: adimlar(a.kullanimAjanda), baski: adimlar(a.kullanimBaski), kit: adimlar(a.kullanimKit) });
@@ -437,7 +450,7 @@ export async function kilavuzHazirla(id: string, bitis: number): Promise<boolean
   return true;
 }
 
-const kodMu = (k: string) => k === 'kilavuz' || (PARCALAR as readonly string[]).includes(k) || B_PARCA.includes(k) || /^taslak_(ajanda|okuma|kit|paket|buyuk)$/.test(k);
+const kodMu = (k: string) => k === 'kilavuz' || /^(taslak_)?m_[a-z0-9]{2,16}$/.test(k) || (PARCALAR as readonly string[]).includes(k) || B_PARCA.includes(k) || /^taslak_(ajanda|okuma|kit|paket|buyuk)$/.test(k);
 
 /** Parcayi kilitler: ayni parca iki cagrida birden yapilmaz (iki Etsy taslagi acilmasin). */
 async function parcaKilitle(pid: string): Promise<{ onceki: any } | null> {
@@ -466,7 +479,7 @@ export async function parcaYap(id: string, kod: string): Promise<void> {
   const k = await parcaKilitle(pid);
   if (!k) throw new Error('Bu parca su an calisiyor');
   try {
-    const r = kod.startsWith('taslak_') ? await taslakParca(id, s.result, kod.slice(7) as Urun, pid, k.onceki) : await parcaUret(s.result, kod);
+    const r = kod.startsWith('taslak_') ? kod.startsWith('taslak_m_') ? await modelTaslak(id, s.result, kod.slice(9), pid, k.onceki) : await taslakParca(id, s.result, kod.slice(7) as Urun, pid, k.onceki) : await parcaUret(s.result, kod);
     await satirYaz(pid, 'tamam', r);
   } catch (e: any) {
     const son = await satirOku(pid);
@@ -645,9 +658,14 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
     r.etsyUrl = 'https://www.etsy.com/your/shops/me/listing-editor/edit/' + r.listingId;
     await satirYaz(pid, 'calisiyor', r);
   }
+  return yukle(r, pid, dosya, gorsel, y.alt, urun === 'ajanda' || urun === 'paket' ? pr.video?.result?.video : null);
+}
+
+/** Resim, dosya ve videoyu taslaga yukler; yarida kalirsa kaldigi yerden surer. */
+async function yukle(r: any, pid: string, dosya: any[], gorsel: any[], alt: string, v: any): Promise<any> {
   for (let i = r.resim; i < Math.min(10, gorsel.length); i++) {
     const b = await downloadDriveFile(gorsel[i].id, true);
-    await dene(() => uploadListingImage(r.listingId, b, i + 1, (y.alt + (i ? ', picture ' + (i + 1) : '')).slice(0, 250), DUKKAN));
+    await dene(() => uploadListingImage(r.listingId, b, i + 1, (alt + (i ? ', picture ' + (i + 1) : '')).slice(0, 250), DUKKAN));
     r.resim = i + 1;
     await satirYaz(pid, 'calisiyor', r);
   }
@@ -664,8 +682,7 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
     r.dosya = i + 1;
     await satirYaz(pid, 'calisiyor', r);
   }
-  const v = pr.video?.result?.video;
-  if (!r.video && v && (urun === 'ajanda' || urun === 'paket')) {
+  if (!r.video && v) {
     try {
       const b = await downloadDriveFile(v.id, true);
       await dene(() => uploadListingVideo(r.listingId, b, 'planner-video.mp4', DUKKAN));
@@ -674,6 +691,39 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
     } catch (e: any) { r.videoHata = String(e.message || e).slice(0, 160); } // video yuzunden taslak dusmesin
   }
   return r;
+}
+
+async function modelTaslak(id: string, p: any, kod: string, pid: string, r: any): Promise<any> {
+  const a = await pAyarOku(), pr = await parcalariOku(id), urun = pr['m_' + kod];
+  const md = (await modelleriOku()).find((x) => x.kod === kod);
+  if (!md || !urun || urun.status !== 'tamam') throw new Error('Once modeli hazirla');
+  const cik = pr.cikartma?.result?.dosya || [], son = (pr.gajanda?.result?.gorsel || []).slice(6, 8); // uyumluluk ve cikartma resimleri ortak
+  if (!r.listingId) {
+    const y = await modelYazisi(p.tema.ad, p.konu, md);
+    const kat = await kategoriBul(YOL.ajanda);
+    if (!kat) throw new Error('Etsy kategorisi bulunamadi');
+    const kul = adimlar(a.kullanimAjanda).filter((s) => !/\bdays\b/i.test(s)).join('\n');
+    r = {
+      listingId: await createDraftListing({
+        title: y.baslik, description: modelAciklama(y, md, pr.cikartma?.result?.adet || 0, !!urun.result.kilavuz, kul), tags: y.etiketler,
+        taxonomyId: kat.id, materials: ['digital file', 'pdf', 'png'], price: a.fiyat.model, isSupply: false,
+      }, DUKKAN),
+      kategori: kat.yol, fiyat: a.fiyat.model, resim: 0, dosya: 0, video: false, alt: y.alt, ad: md.ad,
+    };
+    r.etsyUrl = 'https://www.etsy.com/your/shops/me/listing-editor/edit/' + r.listingId;
+    await satirYaz(pid, 'calisiyor', r);
+  }
+  return yukle(r, pid, [...urun.result.dosya, ...cik], [...urun.result.gorsel, ...son], r.alt, urun.result.video);
+}
+
+/** Pakete en cok satan modellerden birini ekler ya da taslagini acar. Kilit parcanin icindedir. */
+export async function modelIsi(id: string, kod: string, taslak: boolean, sureMs = 280000): Promise<void> {
+  const s = await satirOku(id);
+  if (!s || !['hazir', 'bitti', 'taslak'].includes(s.status) || s.result.tip === 'buyuk' || !s.result.malzeme) throw new Error('Once paketin hazir olmasi lazim');
+  const k = (taslak ? 'taslak_m_' : 'm_') + kod;
+  if (!kodMu(k)) throw new Error('Gecersiz model');
+  const b = await parcalariCalistir(id, [k], 1, Date.now() + sureMs);
+  if (b.kalan.length) throw new Error(b.hata || 'Model tamamlanmadi');
 }
 
 export async function taslakBasla(id: string): Promise<void> {

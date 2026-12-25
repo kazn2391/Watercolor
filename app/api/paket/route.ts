@@ -5,8 +5,10 @@ import { etsyIzinAdresi } from '@/lib/etsy-baglan';
 import { setleriOku } from '@/lib/uret';
 import { getEtsyApiKeyHeader, getEtsyShopId, getValidEtsyToken } from '@/lib/etsy-auth';
 import { supabaseAdmin } from '@/lib/supabase';
+import { arastir, arastirmaBasla, arastirmaOku, modelleriOku } from '@/lib/paket-arastir';
+import { sayfaSay } from '@/lib/paket-model';
 import {
-  PARCALAR, URUNLER, buyukAc, buyukIcinBos, devamEt, kategoriler, pAyarOku, pAyarYaz, paketAc, paketMi, paketYurut, paketleriOku,
+  PARCALAR, modelIsi, URUNLER, buyukAc, buyukIcinBos, devamEt, kategoriler, pAyarOku, pAyarYaz, paketAc, paketMi, paketYurut, paketleriOku,
   drivesiIngilizce, kilavuzHazirla, parcalariOku, resimAdres, secimDegistir, taslakBasla, taslaklariAc,
 } from '@/lib/paket';
 
@@ -20,7 +22,7 @@ export async function GET(req: Request) {
   if (y) return y;
   try {
     const acik = new URL(req.url).searchParams.get('paket');
-    const [ayar, setler, paketler] = await Promise.all([pAyarOku(), setleriOku(30), paketleriOku(20)]);
+    const [ayar, setler, paketler, arastirma, modeller] = await Promise.all([pAyarOku(), setleriOku(30), paketleriOku(20), arastirmaOku(), modelleriOku()]);
     waitUntil(drivesiIngilizce().catch((e) => console.error('[paket] adlar', e)));
     const yapilan = new Set(paketler.map((p) => p.result?.kaynak?.setId).filter(Boolean));
     const pr = paketMi(acik) ? await parcalariOku(acik) : {};
@@ -31,7 +33,7 @@ export async function GET(req: Request) {
         id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ad: p.ad, no: p.no, tip: p.tip, tema: p.tema, neden: p.neden, telif: !!p.telif,
         secim: p.secim || [], sayfaTop: p.sayfaTop || 0, yil: p.yil, klasorId: p.klasorId || '',
         adaylar: benim ? (p.adaylar || []).map((a: any) => ({ no: a.no, dolu: a.dolu, url: resimAdres(a.id) })) : [],
-        parca: benim ? Object.fromEntries(Object.entries(benim).map(([k, v]: any) => [k, { status: v.status, error: v.error, etsyUrl: v.result?.etsyUrl, fiyat: v.result?.fiyat, kategori: v.result?.kategori, videoHata: v.result?.videoHata, pdf: k === 'kilavuz' ? v.result?.dosya?.[0]?.id : undefined }])) : {},
+        parca: benim ? Object.fromEntries(Object.entries(benim).map(([k, v]: any) => [k, { status: v.status, error: v.error, etsyUrl: v.result?.etsyUrl, fiyat: v.result?.fiyat, kategori: v.result?.kategori, videoHata: v.result?.videoHata, updatedAt: v.updated_at, gorseller: k.startsWith('m_') ? (v.result?.gorsel || []).map((g: any) => resimAdres(g.id)) : undefined, pdf: k === 'kilavuz' ? v.result?.dosya?.[0]?.id : undefined }])) : {},
         gorseller: benim
           ? ['gpaket', 'gajanda', 'kilavuz', 'gokuma', 'gkit', 'bkapak'].flatMap((k) => (benim[k]?.result?.gorsel || []).slice(0, k === 'bkapak' ? 1 : 8).map((g: any) => ({ k, url: resimAdres(g.id) })))
           : [],
@@ -42,6 +44,12 @@ export async function GET(req: Request) {
       ayar: { otomatik: ayar.otomatik, fiyat: ayar.fiyat, kullanimAjanda: ayar.kullanimAjanda, kullanimBaski: ayar.kullanimBaski, kullanimKit: ayar.kullanimKit },
       parcaSay: PARCALAR.length, urunler: URUNLER,
       setler: setler.filter((s) => ['hazir', 'bitti'].includes(s.status) && s.result.adet >= 6).map((s) => ({ id: s.id, ad: s.result.ad, no: s.result.numara || '', yapildi: yapilan.has(s.id) })),
+      arastirma: { ...arastirma, eski: !arastirma.tarih || Date.now() - new Date(arastirma.tarih).getTime() > 45 * 86400000 },
+      // Once arastirmanin sirasi, sonra elde hazir duran digerleri
+      modeller: [
+        ...arastirma.liste.map((b) => ({ ...b, sayfa: sayfaSay(modeller.find((m) => m.kod === b.kod) || modeller[0]) })),
+        ...modeller.filter((m) => !arastirma.liste.some((b) => b.kod === m.kod)).map((m) => ({ kod: m.kod, ad: m.ad, tr: m.tr, neden: '', kaynak: '', fiyat: '', sayfa: sayfaSay(m) })),
+      ],
       paketler: liste, buyukHazir: buyukIcinBos(paketler).length,
     });
   } catch (e: any) {
@@ -95,7 +103,7 @@ export async function POST(req: Request) {
         for (const k of ['kullanimAjanda', 'kullanimBaski', 'kullanimKit'] as const) if (typeof g[k] === 'string') yama[k] = g[k].slice(0, 2500);
         if (g.fiyat && typeof g.fiyat === 'object') {
           const f: any = { ...(await pAyarOku()).fiyat };
-          for (const u of ['ajanda', 'okuma', 'kit', 'paket', 'buyuk']) if (g.fiyat[u] !== undefined) {
+          for (const u of ['ajanda', 'okuma', 'kit', 'paket', 'buyuk', 'model']) if (g.fiyat[u] !== undefined) {
             const n = Number(String(g.fiyat[u]).replace(',', '.'));
             if (!Number.isFinite(n) || n < 0.5 || n > 200) return hata('Fiyati rakamla yaz, ornek: 9.99');
             f[u] = Math.round(n * 100) / 100;
@@ -104,6 +112,19 @@ export async function POST(req: Request) {
         }
         await pAyarYaz(yama);
         return NextResponse.json({ ok: true });
+      }
+      case 'arastir':
+        if (!(await arastirmaBasla())) return hata('Arastirma zaten suruyor');
+        waitUntil(arastir().catch((e) => console.error('[paket] arastirma', e)));
+        return NextResponse.json({ ok: true });
+      case 'model':
+      case 'modeltaslak': {
+        if (!paketMi(g.id) || !/^[a-z0-9]{2,16}$/.test(String(g.kod || ''))) return hata('Model yok');
+        const isi = modelIsi(g.id, g.kod, g.is === 'modeltaslak').then(() => '', (e) => { console.error('[paket] model', e); return String(e.message || e); });
+        waitUntil(isi);
+        // Ilk saniyelerdeki hata (izin yok, zaten calisiyor) hemen gorunsun; uzun is arkada surer
+        const h = await Promise.race([isi, new Promise<string>((r) => setTimeout(() => r(''), 4000))]);
+        return h ? hata(h) : NextResponse.json({ ok: true });
       }
       case 'kilavuz':
         if (!paketMi(g.id)) return hata('Paket yok');

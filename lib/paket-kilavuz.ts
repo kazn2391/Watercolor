@@ -14,7 +14,7 @@ export interface KilavuzGirdi { m: Malzeme; yil: number; yil2: number | null; aj
 const W = 1056, H = 816; // yatay Letter: tablette de rahat okunur
 
 /** Kucuk tablet: kapaktaki golge bu boyda kaba durur. */
-const minik = (u: string, x: number, y: number, w: number) => { const k = w * 0.03, ic = w - 2 * k, h = ic * 0.75 + 2 * k; return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#1d1b1a"/>' + resimSvg(u, x + k, y + k, ic, h - 2 * k); };
+export const minik = (u: string, x: number, y: number, w: number) => { const k = w * 0.03, ic = w - 2 * k, h = ic * 0.75 + 2 * k; return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#1d1b1a"/>' + resimSvg(u, x + k, y + k, ic, h - 2 * k); };
 export const adimlar = (metin: string) => String(metin || '').split(/\n+/).map((x) => x.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean).slice(0, 18);
 
 const sayfa = (ic: string) => svgCiz('<rect width="' + W + '" height="' + H + '" fill="' + ZEMIN + '"/>' + ic, W, H, 2.1).flatten({ background: ZEMIN }).jpeg({ quality: 90 }).toBuffer();
@@ -34,7 +34,7 @@ function kartlar(l: string[], ilkNo: number, renk: string, gen = 520): { svg: st
   }
   return { svg, adet };
 }
-async function adimSayfalari(t: string, alt: string, l: string[], renk: string, yan: string[]): Promise<Buffer[]> {
+export async function adimSayfalari(t: string, alt: string, l: string[], renk: string, yan: string[]): Promise<Buffer[]> {
   const o: Buffer[] = [];
   for (let i = 0; i < l.length;) {
     const k = kartlar(l.slice(i), i + 1, renk);
@@ -107,7 +107,7 @@ export async function kilavuzYap(g: KilavuzGirdi): Promise<{ tam: Buffer; ajanda
   };
 }
 
-function ilanResmi(m: Malzeme, baslik: string, l: string[], renk: string, ek: string): Promise<Buffer> {
+export function ilanResmi(m: Malzeme, baslik: string, l: string[], renk: string, ek: string): Promise<Buffer> {
   // Yer: 520-1960 arasi. Yazi boyu adim sayisina gore kuculur, okunmayacak kadar kucukse son adimlar PDF'te kalir
   let boy = 92, svg = '';
   for (; boy >= 62; boy -= 5) {

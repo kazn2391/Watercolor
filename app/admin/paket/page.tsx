@@ -10,7 +10,7 @@ const DURUM: Record<string, string> = {
   hazir: 'Hazır, kontrolünü bekliyor', taslak: 'Etsy taslakları açılıyor (3-4 dakika)', bitti: 'Taslaklar açıldı', hata: 'Yarım kaldı',
 };
 const MESGUL = ['bak', 'yapiliyor', 'taslak'];
-const URUN: Record<string, string> = { ajanda: 'Ajanda', okuma: 'Okuma seti', kit: 'Süsleme kiti', paket: '3’ü 1 arada', buyuk: 'Büyük paket (3 tema)' };
+const URUN: Record<string, string> = { ajanda: 'Ajanda', okuma: 'Okuma seti', kit: 'Süsleme kiti', paket: '3’ü 1 arada', buyuk: 'Büyük paket (3 tema)', model: 'Çok satan modeller' };
 const PARCA: Record<string, string> = {
   pazar: 'Ajanda (Pazar)', pazartesi: 'Ajanda (Pazartesi)', okuma: 'Okuma seti', kit: 'Süsleme kiti', cikartma: 'Çıkartmalar', gajanda: 'Ajanda görselleri',
   gokuma: 'Okuma görselleri', gkit: 'Kit görselleri', gpaket: 'Paket kapağı', video: 'Video', bkapak: 'Büyük kapak', bpdf: 'İndirme dosyası', kilavuz: 'Nasıl kullanılır dosyası',
@@ -63,7 +63,8 @@ export default function PaketSayfasi() {
     } catch (e) { setMesaj('Bağlantı yok, tekrar deneniyor'); }
   }, []);
   useEffect(() => { oku(pw); }, [pw, acik, oku]);
-  const mesgul = !!v?.paketler.some((x: any) => MESGUL.includes(x.status));
+  const suruyor = (x: any) => x?.status === 'calisiyor' && Date.now() - new Date(x.updatedAt).getTime() < 6 * 60000;
+  const mesgul = !!v && (v.arastirma.durum === 'calisiyor' || v.paketler.some((x: any) => MESGUL.includes(x.status) || Object.values(x.parca).some(suruyor)));
   useEffect(() => {
     if (!mesgul) return;
     const t = setInterval(() => oku(pw), 6000);
@@ -109,6 +110,7 @@ export default function PaketSayfasi() {
   const temizHata = (m: any) => (izinMi(m) ? 'İkinci dükkânın Etsy izni dolmuş, yukarıdan yeniden bağla' : m);
   const kopuk = izinMi(mesaj) || v.paketler.some((p: any) => p.status === 'hazir' && izinMi(p.error));
   const bagla = () => yap('bagla', { is: 'bagla' }, (d) => { window.location.href = d.url; });
+  const modelAd = (k: string) => v.modeller.find((m: any) => m.kod === k.replace(/^(taslak_)?m_/, ''))?.tr || k;
   const eskiDakika = (p: any) => (Date.now() - new Date(p.updatedAt).getTime()) / 60000;
 
   return (
@@ -148,8 +150,8 @@ export default function PaketSayfasi() {
         <h2 style={{ fontSize: 18, margin: '0 0 8px' }}>Paketler</h2>
         {v.paketler.length === 0 && <p style={{ color: '#666', margin: 0 }}>Henüz paket yok.</p>}
         {v.paketler.map((p: any) => {
-          const biten = Object.entries(p.parca).filter(([k, x]: any) => !k.startsWith('taslak_') && k !== 'kilavuz' && x.status === 'tamam').length;
-          const taslaklar = Object.entries(p.parca).filter(([k]) => k.startsWith('taslak_')) as [string, any][];
+          const biten = Object.entries(p.parca).filter(([k, x]: any) => !k.startsWith('taslak_') && k !== 'kilavuz' && !k.startsWith('m_') && x.status === 'tamam').length;
+          const taslaklar = Object.entries(p.parca).filter(([k]) => k.startsWith('taslak_') && !k.startsWith('taslak_m_')) as [string, any][];
           const surdur = p.status === 'hata' || (['bak', 'yapiliyor'].includes(p.status) && eskiDakika(p) > 6);
           return (
             <div key={p.id} style={{ borderTop: '1px solid #eee' }}>
@@ -163,7 +165,7 @@ export default function PaketSayfasi() {
                 <div style={{ paddingBottom: 16 }}>
                   {p.gorseller.length > 0 && (
                     <>
-                      {buyutulen && (
+                      {buyutulen && p.gorseller.some((g: any) => g.url === buyutulen) && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={buyutulen} alt="Seçilen görsel" style={{ width: '100%', maxWidth: 520, display: 'block', margin: '0 auto 10px', borderRadius: 10, border: '1px solid #ddd' }} />
                       )}
@@ -179,7 +181,7 @@ export default function PaketSayfasi() {
                   )}
                   {Object.entries(p.parca).some(([, x]: any) => x.status === 'hata') && (
                     <ul style={{ fontSize: 13, color: '#b00', paddingLeft: 18 }}>
-                      {Object.entries(p.parca).filter(([, x]: any) => x.status === 'hata').map(([k, x]: any) => <li key={k}>{PARCA[k] || URUN[k.replace('taslak_', '')] || k}: {temizHata(x.error)}</li>)}
+                      {Object.entries(p.parca).filter(([, x]: any) => x.status === 'hata').map(([k, x]: any) => <li key={k}>{PARCA[k] || URUN[k.replace('taslak_', '')] || modelAd(k)}: {temizHata(x.error)}</li>)}
                     </ul>
                   )}
                   {taslaklar.length > 0 && (
@@ -222,10 +224,38 @@ export default function PaketSayfasi() {
                     </div>
                   )}
 
+                  {['hazir', 'bitti'].includes(p.status) && p.tip !== 'buyuk' && (
+                    <details style={{ marginTop: 14, background: '#faf6ff', borderRadius: 10, padding: 12 }} open={v.modeller.some((m: any) => p.parca['m_' + m.kod])}>
+                      <summary style={{ fontSize: 15, fontWeight: 700, minHeight: 28 }}>En çok satan modelleri bu çizimlerle yap</summary>
+                      {v.modeller.map((m: any) => {
+                        const x = p.parca['m_' + m.kod], t = p.parca['taslak_m_' + m.kod], dolu = suruyor(x) || suruyor(t);
+                        return (
+                          <div key={m.kod} style={{ borderTop: '1px solid #e9dff5', padding: '10px 0' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+                              <span style={{ fontSize: 14 }}><b>{m.tr}</b><br /><span style={{ color: '#777', fontSize: 13 }}>{m.ad} · {m.sayfa} sayfa</span></span>
+                              {t?.status === 'tamam' ? <a href={t.etsyUrl} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#eef8f0', '#14532d'), textDecoration: 'none', flexShrink: 0 }}>Etsy’de aç</a>
+                                : <button style={{ ...dugme(x?.status === 'tamam' ? '#1b7f3b' : '#0b0b0b'), flexShrink: 0 }} disabled={!!is || dolu} onClick={() => yap('model', { is: x?.status === 'tamam' ? 'modeltaslak' : 'model', id: p.id, kod: m.kod })}>{suruyor(t) ? 'Taslak açılıyor…' : suruyor(x) ? 'Yapılıyor…' : x?.status === 'tamam' ? 'Taslağını aç' : 'Yap'}</button>}
+                            </div>
+                            {x?.status === 'tamam' && <div style={{ ...izgara, marginTop: 8 }}>{(x.gorseller || []).map((u: string, i: number) => (
+                              <button key={i} aria-label={m.tr + ' görseli ' + (i + 1)} onClick={() => setBuyutulen(buyutulen === u ? '' : u)} style={{ padding: 0, aspectRatio: '1', overflow: 'hidden', borderRadius: 10, background: '#fff', border: '2px solid ' + (buyutulen === u ? PEMBE : '#e8e0d5') }}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={u} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              </button>
+                            ))}</div>}
+                            {(x?.gorseller || []).includes(buyutulen) && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={buyutulen} alt="Seçilen görsel" style={{ width: '100%', maxWidth: 520, display: 'block', margin: '10px auto 0', borderRadius: 10 }} />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </details>
+                  )}
+
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                     {(p.status === 'hazir' || (p.status === 'taslak' && eskiDakika(p) > 6)) && <button style={dugme('#1b7f3b')} disabled={!!is} onClick={() => yap('taslak', { is: 'taslak', id: p.id })}>{p.tip === 'buyuk' ? 'Etsy taslağını aç' : '4 Etsy taslağını aç'}</button>}
                     {surdur && <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('devam', { is: 'devam', id: p.id })}>Devam et</button>}
-                    {!sec && ['hazir', 'hata', 'uygunsuz'].includes(p.status) && p.tip !== 'buyuk' && !p.telif && p.adaylar.length >= 5 && !taslaklar.some(([, x]) => x.etsyUrl) && (
+                    {!sec && ['hazir', 'hata', 'uygunsuz'].includes(p.status) && p.tip !== 'buyuk' && !p.telif && p.adaylar.length >= 5 && !Object.values(p.parca).some((x: any) => x.etsyUrl) && (
                       <button style={dugme('#eee', '#222')} onClick={() => { setSec(p.secim || []); setTema({ ad: p.tema?.ad || '', r: p.tema?.r || '#C62F35', g: p.tema?.g || '#4B7332' }); }}>Çizimleri, adı, rengi değiştir</button>
                     )}
                     {['hazir', 'bitti'].includes(p.status) && p.tip !== 'buyuk' && <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('kilavuz', { is: 'kilavuz', id: p.id })}>{is === 'kilavuz' ? 'Hazırlanıyor…' : p.parca.kilavuz?.pdf ? 'Nasıl kullanılırı yenile' : 'Nasıl kullanılırı hazırla'}</button>}
@@ -238,6 +268,22 @@ export default function PaketSayfasi() {
             </div>
           );
         })}
+      </section>
+
+      <section style={kart}>
+        <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>En çok satan modeller</h2>
+        <p style={{ fontSize: 14, color: '#666', margin: '0 0 12px' }}>Sistem pazarı araştırır, en çok arananları sıralar. Eksik olan çeşidi de listeye kendisi ekler. Sonra yukarıdan bir paketi açıp istediğin modeli yaptırırsın.</p>
+        <button style={{ ...dugme(v.arastirma.eski ? PEMBE : '#eee', '#0b0b0b'), width: '100%' }} disabled={!!is || v.arastirma.durum === 'calisiyor'} onClick={() => yap('arastir', { is: 'arastir' })}>{v.arastirma.durum === 'calisiyor' ? 'Araştırılıyor… (1-3 dakika)' : v.arastirma.tarih ? 'Yeniden araştır' : 'En çok satanları araştır'}</button>
+        {v.arastirma.tarih && <p style={{ fontSize: 13, color: '#777', margin: '8px 0 0' }}>Son araştırma: {new Date(v.arastirma.tarih).toLocaleDateString('tr-TR')}</p>}
+        {v.arastirma.durum === 'hata' && <p style={{ fontSize: 13, color: '#b00', margin: '8px 0 0' }}>{v.arastirma.hata}</p>}
+        <ol style={{ paddingLeft: 22, margin: '12px 0 0' }}>
+          {v.modeller.map((m: any) => (
+            <li key={m.kod} style={{ marginBottom: 10, fontSize: 14 }}>
+              <b>{m.tr}</b> <span style={{ color: '#777' }}>· {m.ad} · {m.sayfa} sayfa{m.fiyat ? ' · pazarda ' + m.fiyat : ''}</span>
+              {m.neden && <div style={{ fontSize: 13, color: '#555', marginTop: 2 }}>{m.neden} {m.kaynak && <a href={m.kaynak} target="_blank" rel="noopener noreferrer">Kaynak</a>}</div>}
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section style={kart}>
@@ -262,7 +308,7 @@ export default function PaketSayfasi() {
         </label>
         <h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Taslak fiyatları (dolar)</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
-          {['ajanda', 'okuma', 'kit', 'paket', 'buyuk'].map((u) => (
+          {['ajanda', 'okuma', 'kit', 'paket', 'buyuk', 'model'].map((u) => (
             <label key={u} style={{ fontSize: 13 }}>{URUN[u]}
               <input inputMode="decimal" value={fiyat[u] ?? String(v.ayar.fiyat[u])} onChange={(e) => setFiyat({ ...fiyat, [u]: e.target.value })} style={{ ...girdi, marginTop: 4 }} />
             </label>

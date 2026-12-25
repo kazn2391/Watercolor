@@ -1,5 +1,6 @@
 import { claudeJson } from './claude-json';
 import { yasakMi } from './uret';
+import { type Model, sayfaSay } from './paket-model';
 
 // Ikinci dukkanin arama yazilari. Baslik, etiket ve giris Claude'dan gelir;
 // icerik, uyumluluk ve sartlar koddan yazilir: yanlis sayi ya da olmayan ozellik cikmaz.
@@ -22,9 +23,9 @@ const BASLIK: Record<Urun, (t: string, y: string) => string> = {
 };
 const ABARTI = /\b(best ?sell(er|ing)|hand[- ]?(painted|drawn|made)|#1|guaranteed|free shipping|original painting|limited time)\b/i;
 
-export function etiketTemizle(gelen: any, urun: Urun): string[] {
+export function etiketTemizle(gelen: any, urun: Urun, yedek: string[] = YEDEK[urun]): string[] {
   const o: string[] = [];
-  for (const h of [...(Array.isArray(gelen) ? gelen : []), ...YEDEK[urun]]) {
+  for (const h of [...(Array.isArray(gelen) ? gelen : []), ...yedek]) {
     const e = String(h || '').toLowerCase().replace(/[^a-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!e || e.length > 20 || o.includes(e) || ABARTI.test(e) || yasakMi(e)) continue;
     o.push(e);
@@ -98,13 +99,43 @@ export function aciklama(urun: Urun, y: Yazi, b: Bilgi, kullanim: string, temala
   if (urun === 'buyuk') s += bol('3 THEMES', temalar.map((t) => '• ' + t)) + bol('EACH THEME HAS A PLANNER', [...AJ(b), ...K]) + bol('A READING SET', OK) + bol('AND A JOURNAL KIT', KI);
   if (ajandali) s += bol('WORKS WITH', UYUM);
   if (kullanim.trim()) s += '\n\nHOW TO USE\n' + kullanim.trim();
-  s += bol('PLEASE NOTE', [
+  return s + sonBolum(urun === 'buyuk' ? '• You download one PDF with the links to all three themes.' : '• Files are ready to download right after purchase.');
+}
+
+const sonBolum = (indirme: string) => {
+  let s = '\n\n' + ['PLEASE NOTE',
     '• This is a digital product. Nothing is shipped.',
-    urun === 'buyuk' ? '• You download one PDF with the links to all three themes.' : '• Files are ready to download right after purchase.',
+    indirme,
     '• For personal use. Please do not share or resell the files.',
     '• Colors can look a little different on each screen and printer.',
-  ]);
+  ].join('\n');
   s += '\n\nABOUT THE ART\nThe illustrations are made with AI tools from our own ideas, then chosen, edited and arranged by us.';
   s += '\n\nAny question? Send us a message, we are happy to help.';
   return s;
+};
+
+/** Model urunleri (butce, okuma gunlugu...) icin arama yazisi. */
+export async function modelYazisi(tema: string, konu: string, md: Model): Promise<Yazi> {
+  let x: any = {};
+  try {
+    x = await claudeJson(
+      'Write Etsy search copy for one digital product: "' + md.ad + '", an undated hyperlinked PDF for iPad and Android tablets with ' + sayfaSay(md) + ' pages. Sections: ' + md.bolumler.map((b) => b.ad).join(', ') + '. PNG stickers included. Artwork theme: ' + tema + '. What the art shows: ' + konu + '.\n' +
+      '- baslik: clear natural title, 60 to 125 characters. First words are exactly what a buyer types for this kind of planner, theme included. No repeated words, no ALL CAPS, no symbols except commas.\n' +
+      '- etiketler: 13 different search phrases, each AT MOST 20 characters including spaces. Mix product, theme animal or motif, use, app, buyer and gift.\n' +
+      '- giris: 2 short warm sentences about how it looks and who will enjoy it. Do not list contents or instructions. No health or money promises.\n- alt: 6 to 10 words describing the product picture\n' +
+      'Only claim what is listed. Never say handmade, bestseller or guaranteed. No brand names except GoodNotes and Notability.\nJSON only: {"baslik":"","etiketler":[],"giris":"","alt":""}',
+      { maxTokens: 1200, anahtar: 'baslik', is: 'Ajanda SEO' });
+  } catch (e: any) { if (/kredi/i.test(e.message || '')) throw e; }
+  let b = String(x.baslik || '').replace(/&/g, 'and').replace(/[^\w ,.'()+/|-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (b.length < 25 || b.length > 140 || ABARTI.test(b) || yasakMi(b)) b = tema + ' ' + md.ad + ', Undated Digital PDF for iPad and Android Tablets';
+  let g = String(x.giris || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (g.length < 20 || ABARTI.test(g) || yasakMi(g)) g = 'A cozy ' + md.ad.toLowerCase() + ' with soft, playful illustrations. Made for anyone who likes a little cuteness with their plans.';
+  return { baslik: b.slice(0, 140), etiketler: etiketTemizle(x.etiketler, 'ajanda', [...md.etiketler, ...YEDEK.ajanda.filter((e) => !/daily|weekly|monthly|habit/.test(e))]), giris: g, alt: String(x.alt || tema + ' ' + md.ad).replace(/["<>]/g, '').slice(0, 120) };
+}
+export function modelAciklama(y: Yazi, md: Model, cikartma: number, kilavuz: boolean, kullanim: string): string {
+  const bol = (t: string, l: string[]) => '\n\n' + t + '\n' + l.join('\n');
+  return y.giris +
+    bol('WHAT YOU GET', ['• 1 hyperlinked PDF, ' + sayfaSay(md) + ' pages, landscape', '• Undated, so you can start any time', '• ' + cikartma + ' PNG stickers with transparent backgrounds', ...(kilavuz ? ['• How to use guide (PDF)'] : [])]) +
+    bol('INSIDE', md.bolumler.map((b) => '• ' + b.ad + (b.tekrar === 'ay' ? ', one for every month' : b.tekrar > 1 ? ', ' + b.tekrar + ' pages' : ''))) +
+    bol('WORKS WITH', UYUM) + (kullanim.trim() ? '\n\nHOW TO USE\n' + kullanim.trim() : '') + sonBolum('• Files are ready to download right after purchase.');
 }
