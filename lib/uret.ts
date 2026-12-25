@@ -184,38 +184,66 @@ export async function acikSetler(): Promise<any[]> {
 }
 
 // ---------------------------------------------------------------- 1) konu secimi
+const NOT_GUN = 7;
+
 /**
- * Pazarda satani arastirir ve 7 konu onerir.
+ * Pazar arastirmasi: pahali olan kisim web aramasidir (her aramada okunan sayfalar yeniden odenir).
+ * Bu yuzden haftada BIR yapilir, kisa not olarak saklanir; konu bulma o nottan secer.
  * etsy.com BILEREK engelli: Etsy, sayfalarinin izinsiz otomatik taranmasini yasakliyor.
- * Veri satis arastirma siteleri, trend raporlari ve bloglardan gelir.
+ * etsy_jobs: uret_pazar { tarih, notlar, verilen: daha once onerilen adlar }
  */
+async function pazarNotu(): Promise<{ tarih: string; notlar: string[]; verilen: string[] }> {
+  const v = (await satirOku('uret_pazar'))?.result || { tarih: '', notlar: [], verilen: [] };
+  if (v.notlar.length && Date.now() - new Date(v.tarih).getTime() < NOT_GUN * 86400000) return v;
+  try {
+    const j = await claudeJson(
+      'Today is ' + new Date().toISOString().slice(0, 10) + '. Research what clipart and digital illustration themes are selling NOW on Etsy: bestseller rankings from Etsy research tools (EtsyHunt / eHunt, Alura, eRank, EverBee blogs), Etsy trend reports, seasonal selling calendars for the next 12 weeks. Judge the market in general.\n' +
+      'You have only 3 searches, make them broad. Then write 25 to 35 short notes in English, each max 30 words: the subject or trend, the concrete evidence with its source name, and whether it is year-round or seasonal (with date). Only what you really found, say so when evidence is weak. No brands or known characters.\n' +
+      'JSON only: {"notlar":["..."]}',
+      { maxTokens: 3500, anahtar: 'notlar', is: 'Pazar araştırması', tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, blocked_domains: ['etsy.com'] }] }
+    );
+    const notlar = (Array.isArray(j.notlar) ? j.notlar : []).map((x: any) => String(x).slice(0, 300)).filter((x: string) => x && !yasakMi(x)).slice(0, 40);
+    if (notlar.length < 5) throw new Error('Pazar arastirmasi bos dondu, tekrar dene');
+    const yeni = { tarih: simdi(), notlar, verilen: v.verilen || [] };
+    await satirYaz('uret_pazar', 'done', yeni);
+    return yeni;
+  } catch (e) {
+    if (!v.notlar.length) throw e;
+    // Arastirma olmadiysa eski notla devam; her basista yeniden denenip para yakmasin diye bir gun ertelenir
+    const eski = { ...v, tarih: new Date(Date.now() - (NOT_GUN - 1) * 86400000).toISOString() };
+    await satirYaz('uret_pazar', 'done', eski);
+    return eski;
+  }
+}
+
+/** Haftalik pazar notundan 7 konu onerir. Arama yapmadigi icin ucuzdur. */
 export async function konuSec(): Promise<Konu[]> {
   const eski = await konularOku();
   const setler = await setleriOku(40);
+  const pazar = await pazarNotu();
   const yapilan = Array.from(
-    new Set([...setler.map((s) => s.result?.ad), ...eski.konular.map((k) => k.ad)].filter(Boolean))
-  ).slice(0, 60);
+    new Set([...setler.map((s) => s.result?.ad), ...eski.konular.map((k) => k.ad), ...pazar.verilen].filter(Boolean))
+  ).slice(0, 120);
 
   const soru =
     'Today is ' + new Date().toISOString().slice(0, 10) + '. You choose clipart set themes for the Etsy shop SuzyFlowArt.\n' +
-    'Research what is selling NOW on Etsy among the top clipart and digital illustration shops: bestseller rankings from Etsy research tools (EtsyHunt / eHunt, Alura, eRank, EverBee blogs), Etsy trend reports, seasonal selling calendars. Judge the market, not our shop.\n' +
-    'Then choose the 7 strongest themes. Seasonal themes must be listed 4 to 10 weeks before the date; skip seasons that are too late.\n' +
+    'Market research notes from ' + pazar.tarih.slice(0, 10) + ':\n- ' + pazar.notlar.join('\n- ') + '\n' +
+    'Choose the 7 strongest themes from these notes; you may give a proven subject a fresh angle. Seasonal themes must be listed 4 to 10 weeks before the date; skip seasons that are too late.\n' +
     'Shop look: funny, colorful, quirky animals and characters with huge glossy surprised eyes, scratchy ink plus vivid watercolor, white background. Every theme must work in that look.\n' +
     'HARD RULES: no trademarks, no film, TV, game, toy, sport, music or brand characters, no celebrities, nothing recognisable as someone else\'s character. Never copy one seller\'s design; take only the subject. At most 2 themes with the same animal. No religious, political or adult themes.\n' +
     'Do not repeat these: ' + (yapilan.join('; ') || 'none') + '.\n' +
     'For each theme:\n' +
     '- ad: short Turkish name\n- satir1, satir2: English cover title in two lines, each max 13 letters\n' +
     '- tarif: English, 1-2 sentences, what the 30 pictures show\n' +
-    '- neden: Turkish, one short sentence with the concrete evidence you found, honest if it is weak\n' +
+    '- neden: Turkish, one short sentence with the concrete evidence from the notes, honest if it is weak\n' +
     '- tarz: "suluboya" or "murekkep" (pure black ink on white, no color)\n' +
     '- tekKarakter: true if ONE recurring character appears in all scenes, false if every picture has a different animal or person\n' +
     'Final answer: JSON only, {"konular":[{...7 items}]}';
 
   const j = await claudeJson(soru, {
-    maxTokens: 6000,
+    maxTokens: 3500,
     anahtar: 'konular',
     is: 'Konu arama',
-    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, blocked_domains: ['etsy.com'] }],
   });
   const damga = Date.now().toString(36);
   const konular: Konu[] = (Array.isArray(j.konular) ? j.konular : [])
@@ -237,6 +265,7 @@ export async function konuSec(): Promise<Konu[]> {
   // Onaylanmis ama henuz cizilmemis konular kaybolmasin
   const kalan = eski.konular.filter((k) => k.durum === 'onayli');
   await konularYaz({ tarih: simdi(), konular: [...kalan, ...konular] });
+  await satirYaz('uret_pazar', 'done', { ...pazar, verilen: [...konular.map((k) => k.ad), ...pazar.verilen].slice(0, 80) });
   return konular;
 }
 

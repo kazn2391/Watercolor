@@ -235,11 +235,11 @@ export default function UretSayfasi() {
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>Konular</h2>
         <p style={{ fontSize: 14, color: '#666', margin: '0 0 12px' }}>
-          Sistem pazarda satanları araştırıp 7 konu önerir. Telifli konuları eler.
+          Pazarda satanlardan 7 konu önerir, telifli konuları eler. Pazarı haftada bir araştırır, aradaki aramalar ucuzdur.
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           <button style={dugme()} disabled={!!is} onClick={() => yap('konu', { is: 'konu_sec' })}>
-            {is === 'konu' ? 'Araştırıyor, 1-2 dakika…' : 'Yeni konu bul'}
+            {is === 'konu' ? 'Konular seçiliyor…' : 'Yeni konu bul'}
           </button>
           {konular.some((k: any) => k.durum === 'bekliyor') && (
             <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('onay', { is: 'konu_durum', id: 'hepsi', durum: 'onayli' })}>Hepsini onayla</button>
