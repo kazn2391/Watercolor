@@ -77,9 +77,5 @@ export async function GET(req: Request) {
     updated_at: new Date().toISOString(),
   }).eq('id', 1);
 
-  return NextResponse.json({
-    success: true,
-    username: username,
-    message: 'Pinterest baglandi. Token kaydedildi.',
-  });
+  return NextResponse.redirect(SITE_URL + '/admin/pinterest');
 }

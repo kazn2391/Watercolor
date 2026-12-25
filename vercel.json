@@ -39,6 +39,26 @@
     {
       "path": "/api/cron/paket/buyuk",
       "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/cron/pinterest/hazirla",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/pinterest/paylas1",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/pinterest/paylas2",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/pinterest/paylas3",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/cron/pinterest/paylas4",
+      "schedule": "0 22 * * *"
     }
   ]
 }
