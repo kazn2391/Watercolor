@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { yetkiHatasi } from '@/lib/uret-yetki';
 import { etsyIzinAdresi } from '@/lib/etsy-baglan';
-import { setleriOku } from '@/lib/uret';
+import { ELLE, YENI, dukkanOku, dukkanYaz } from '@/lib/dukkan-yazi';
+import { satirOku, satirYaz, setleriOku } from '@/lib/uret';
 import { getEtsyApiKeyHeader, getEtsyShopId, getValidEtsyToken } from '@/lib/etsy-auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { arastir, arastirmaBasla, arastirmaOku, modelleriOku } from '@/lib/paket-arastir';
 import { sayfaSay } from '@/lib/paket-model';
 import {
-  PARCALAR, modelIsi, URUNLER, buyukAc, buyukIcinBos, devamEt, kategoriler, pAyarOku, pAyarYaz, paketAc, paketMi, paketYurut, paketleriOku,
+  PARCALAR, modelIsi, taslaklariBolumle, URUNLER, buyukAc, buyukIcinBos, devamEt, kategoriler, pAyarOku, pAyarYaz, paketAc, paketMi, paketYurut, paketleriOku,
   drivesiIngilizce, kilavuzHazirla, parcalariOku, resimAdres, secimDegistir, taslakBasla, taslaklariAc,
 } from '@/lib/paket';
 
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
       const benim = s.id === acik ? pr : null;
       return {
         id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ad: p.ad, no: p.no, tip: p.tip, tema: p.tema, neden: p.neden, telif: !!p.telif,
-        secim: p.secim || [], sayfaTop: p.sayfaTop || 0, yil: p.yil, klasorId: p.klasorId || '',
+        secim: p.secim || [], sayfaTop: p.sayfaTop || 0, yil: p.yil, eskiSurum: p.tip !== 'buyuk' && !!p.malzeme && !p.yil2, otoDeneme: p.otoDeneme || 0, klasorId: p.klasorId || '',
         adaylar: benim ? (p.adaylar || []).map((a: any) => ({ no: a.no, dolu: a.dolu, url: resimAdres(a.id) })) : [],
         parca: benim ? Object.fromEntries(Object.entries(benim).map(([k, v]: any) => [k, { status: v.status, error: v.error, etsyUrl: v.result?.etsyUrl, fiyat: v.result?.fiyat, kategori: v.result?.kategori, videoHata: v.result?.videoHata, updatedAt: v.updated_at, gorseller: k.startsWith('m_') ? (v.result?.gorsel || []).map((g: any) => resimAdres(g.id)) : undefined, pdf: k === 'kilavuz' ? v.result?.dosya?.[0]?.id : undefined }])) : {},
         gorseller: benim
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
       };
     });
     return NextResponse.json({
-      ayar: { otomatik: ayar.otomatik, fiyat: ayar.fiyat, kullanimAjanda: ayar.kullanimAjanda, kullanimBaski: ayar.kullanimBaski, kullanimKit: ayar.kullanimKit },
+      ayar: { otomatik: ayar.otomatik, otoTaslak: ayar.otoTaslak, fiyat: ayar.fiyat, kullanimAjanda: ayar.kullanimAjanda, kullanimBaski: ayar.kullanimBaski, kullanimKit: ayar.kullanimKit },
       parcaSay: PARCALAR.length, urunler: URUNLER,
       setler: setler.filter((s) => ['hazir', 'bitti'].includes(s.status) && s.result.adet >= 6).map((s) => ({ id: s.id, ad: s.result.ad, no: s.result.numara || '', yapildi: yapilan.has(s.id) })),
       arastirma: { ...arastirma, eski: !arastirma.tarih || Date.now() - new Date(arastirma.tarih).getTime() > 45 * 86400000 },
@@ -100,6 +101,7 @@ export async function POST(req: Request) {
       case 'ayar': {
         const yama: any = {};
         if (typeof g.otomatik === 'boolean') yama.otomatik = g.otomatik;
+        if (typeof g.otoTaslak === 'boolean') yama.otoTaslak = g.otoTaslak;
         for (const k of ['kullanimAjanda', 'kullanimBaski', 'kullanimKit'] as const) if (typeof g[k] === 'string') yama[k] = g[k].slice(0, 2500);
         if (g.fiyat && typeof g.fiyat === 'object') {
           const f: any = { ...(await pAyarOku()).fiyat };
@@ -112,6 +114,20 @@ export async function POST(req: Request) {
         }
         await pAyarYaz(yama);
         return NextResponse.json({ ok: true });
+      }
+      case 'dukkan':
+        return NextResponse.json({ simdi: await dukkanOku(), yeni: YENI, elle: ELLE, eski: (await satirOku('pk_dukkan_eski'))?.result || null });
+      case 'dukkanyaz': {
+        const y: any = {};
+        for (const [k, n] of [['title', 55], ['announcement', 4500], ['digital_sale_message', 4500], ['sale_message', 4500]] as [string, number][]) {
+          const m = String(g.yazi?.[k] || '').trim();
+          if (!m || m.length > n) return hata(k === 'title' ? 'Baslik en cok 55 harf olmali' : 'Yazi bos ya da cok uzun');
+          y[k] = m;
+        }
+        // Ilk eski hal saklanir: begenilmezse geri konabilsin
+        if (!(await satirOku('pk_dukkan_eski'))) await satirYaz('pk_dukkan_eski', 'done', await dukkanOku());
+        await dukkanYaz(y);
+        return NextResponse.json({ simdi: await dukkanOku(), bolumlenen: await taslaklariBolumle() });
       }
       case 'arastir':
         if (!(await arastirmaBasla())) return hata('Arastirma zaten suruyor');

@@ -16,7 +16,9 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
   }
   try {
     const ayar = await ayarOku();
-    if (!ayar.otomatik) return NextResponse.json({ atlandi: 'otomatik kapali' });
+    // Cizim yalniz otomatik acikken; hazir setlerin taslagi kendi ayariyla da calisir
+    const taslakIsi = /^(hazirla|taslak)/.test(params.is) && ayar.otoTaslak && ayar.denemeOnay;
+    if (!ayar.otomatik && !taslakIsi) return NextResponse.json({ atlandi: 'otomatik kapali' });
 
     if (params.is === 'ciz') {
       const v = await konularOku();
@@ -37,14 +39,14 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
     }
 
     // Taslaktan once resimleri buyutur, PNG yapar
-    if (params.is === 'hazirla1' || (params.is === 'hazirla2' && ayar.gunluk === 2)) {
+    if (params.is === 'hazirla1' || (params.is === 'hazirla2' && (ayar.gunluk === 2 || taslakIsi))) {
       const hazir = (await setleriOku(20)).reverse().filter((x) => x.status === 'hazir' && x.result.adet >= 10 && !x.result.kapakEski);
       const s = hazir[params.is === 'hazirla1' ? 0 : 1];
       if (!s) return NextResponse.json({ atlandi: 'hazir set yok' });
       return NextResponse.json({ set: s.result.ad, sonuc: await hazirlikCalistir(s.id, 240000) });
     }
 
-    if (params.is === 'taslak1' || (params.is === 'taslak2' && ayar.gunluk === 2)) {
+    if (params.is === 'taslak1' || (params.is === 'taslak2' && (ayar.gunluk === 2 || taslakIsi))) {
       const s = (await setleriOku(20))
         .reverse()
         .find((x) => x.status === 'hazir' && !x.error && x.result.adet >= 10 && !x.result.kapakEski);

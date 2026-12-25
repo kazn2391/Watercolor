@@ -2,22 +2,29 @@ import { NextResponse } from 'next/server';
 import { getValidEtsyToken } from '@/lib/etsy-auth';
 import { setleriOku } from '@/lib/uret';
 import { arastirmaOku } from '@/lib/paket-arastir';
-import { modelIsi, parcalariOku, buyukAc, buyukIcinBos, pAyarOku, paketAc, paketYurut, paketleriOku, taslakBasla, taslaklariAc } from '@/lib/paket';
+import { siradakiTaslak, modelIsi, parcalariOku, buyukAc, buyukIcinBos, pAyarOku, paketAc, paketYurut, paketleriOku, taslakBasla, taslaklariAc } from '@/lib/paket';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 // yap    : paketi olmayan en eski hazir setten ajanda paketi yapar
-// taslak : hazir paketin Etsy TASLAKLARINI ikinci dukkanda acar
+// taslak1-6: gun icine yayilmis; her biri hazir bekleyen bir paketin (ya da modelin) TASLAGINI acar.
+//            Ayri ayari var (otoTaslak): elle yapilan paketler icin de calisir
 // buyuk  : uc tema biriktiyse buyuk paketi ve taslagini hazirlar
-// Hicbiri ilani YAYINLAMAZ. Otomatik kapaliyken hicbiri is yapmaz.
+// Hicbiri ilani YAYINLAMAZ. Otomatik kapaliyken yap ve buyuk calismaz.
 export async function GET(req: Request, { params }: { params: { is: string } }) {
   const gizli = process.env.CRON_SECRET;
   if (!gizli || req.headers.get('authorization') !== 'Bearer ' + gizli) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   // Etsy izni kullanilmazsa 90 gunde biter: her gun tazelenir (otomatik kapaliyken de)
   if (params.is === 'yap') await getValidEtsyToken('shop2').catch((e) => console.error('[paket] shop2 izni', e.message));
   try {
-    if (!(await pAyarOku()).otomatik) return NextResponse.json({ atlandi: 'otomatik kapali' });
+    const ayar = await pAyarOku();
+    if (/^taslak[1-6]?$/.test(params.is)) {
+      if (!ayar.otomatik && !ayar.otoTaslak) return NextResponse.json({ atlandi: 'otomatik taslak kapali' });
+      await getValidEtsyToken('shop2'); // izin yoksa hic baslama: paketler bosuna hata yazmasin
+      return NextResponse.json({ sonuc: (await siradakiTaslak()) || 'bekleyen yok' });
+    }
+    if (!ayar.otomatik) return NextResponse.json({ atlandi: 'otomatik kapali' });
     const paketler = await paketleriOku(100);
     if (params.is === 'yap') {
       const var_ = new Set(paketler.map((p) => p.result?.kaynak?.setId));
@@ -26,13 +33,6 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
       const id = await paketAc({ setId: s.id });
       await paketYurut(id, 280000);
       return NextResponse.json({ paket: id });
-    }
-    if (params.is === 'taslak') {
-      const p = paketler.reverse().find((x) => x.status === 'hazir' && !x.error && x.result.tip !== 'buyuk');
-      if (!p) return NextResponse.json({ atlandi: 'hazir paket yok' });
-      await taslakBasla(p.id);
-      await taslaklariAc(p.id, 280000);
-      return NextResponse.json({ paket: p.id });
     }
     if (params.is === 'buyuk') {
       if (buyukIcinBos(paketler).filter((x) => x.status === 'bitti').length < 3) {

@@ -47,6 +47,9 @@ export default function PaketSayfasi() {
   const [fiyat, setFiyat] = useState<Record<string, string>>({});
   const [metin, setMetin] = useState<{ a?: string; b?: string; c?: string }>({});
   const [bag, setBag] = useState<any>(null);
+  const [duk, setDuk] = useState<any>(null);
+  const [dukYazi, setDukYazi] = useState<any>(null);
+  const [dukSor, setDukSor] = useState(false);
   const acikRef = useRef('');
   acikRef.current = acik;
 
@@ -158,7 +161,7 @@ export default function PaketSayfasi() {
               <button onClick={() => { setAcik(acik === p.id ? '' : p.id); setSec(null); setBuyutulen(''); }} aria-expanded={acik === p.id} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '14px 0', fontSize: 15, color: 'inherit' }}>
                 <b>{p.no ? p.no + ' · ' : ''}{p.tip === 'buyuk' ? p.ad : p.tema?.ad || p.ad}</b>
                 <div style={{ fontSize: 13, color: ['hata', 'uygunsuz'].includes(p.status) ? '#b00' : '#666', marginTop: 3 }}>
-                  {DURUM[p.status] || p.status}{p.status === 'yapiliyor' && acik === p.id && p.tip !== 'buyuk' ? ' · ' + biten + '/' + v.parcaSay : ''}{p.error ? ': ' + temizHata(p.error) : ''}{p.status === 'uygunsuz' && p.neden ? ': ' + p.neden : ''}
+                  {p.status === 'hazir' && !p.error && v.ayar.otoTaslak && !p.eskiSurum ? 'Hazır. Taslakları gün içinde kendiliğinden açılacak' : DURUM[p.status] || p.status}{p.status === 'yapiliyor' && acik === p.id && p.tip !== 'buyuk' ? ' · ' + biten + '/' + v.parcaSay : ''}{p.error ? ': ' + temizHata(p.error) : ''}{p.status === 'uygunsuz' && p.neden ? ': ' + p.neden : ''}
                 </div>
               </button>
               {acik === p.id && (
@@ -252,6 +255,13 @@ export default function PaketSayfasi() {
                     </details>
                   )}
 
+                  {p.eskiSurum && p.status === 'hazir' && (
+                    <div style={{ background: '#fff7d6', borderRadius: 10, padding: 12, marginTop: 12, fontSize: 14 }}>
+                      Bu pakette 2028 ajandası yok, o yüzden taslağı kendiliğinden açılmaz.
+                      <button style={{ ...dugme(YESIL, '#0b0b0b'), marginTop: 8, width: '100%' }} disabled={!!is} onClick={() => yap('secim', { is: 'secim', id: p.id, secim: p.secim, tema: p.tema })}>2028 ekleyip yenile</button>
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                     {(p.status === 'hazir' || (p.status === 'taslak' && eskiDakika(p) > 6)) && <button style={dugme('#1b7f3b')} disabled={!!is} onClick={() => yap('taslak', { is: 'taslak', id: p.id })}>{p.tip === 'buyuk' ? 'Etsy taslağını aç' : '4 Etsy taslağını aç'}</button>}
                     {surdur && <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('devam', { is: 'devam', id: p.id })}>Devam et</button>}
@@ -293,6 +303,42 @@ export default function PaketSayfasi() {
       </section>
 
       <section style={kart}>
+        <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>Dükkân yazıları</h2>
+        <p style={{ fontSize: 14, color: '#666', margin: '0 0 12px' }}>SuzyLineArtStudio’nun yeni karşılama yazıları. Sen onaylamadan Etsy’de hiçbir şey değişmez.</p>
+        {!duk ? <button style={{ ...dugme(), width: '100%' }} disabled={!!is} onClick={() => yap('duk', { is: 'dukkan' }, (d) => { setDuk(d); setDukYazi(d.yeni); })}>{is === 'duk' ? 'Getiriliyor…' : 'Yeni yazıları göster'}</button> : (
+          <>
+            <h3 style={{ fontSize: 15, margin: '4px 0 8px' }}>1. Sistemin yazabildikleri</h3>
+            {([['title', 'Dükkân başlığı', 2], ['announcement', 'Duyuru (dükkânın girişinde)', 12], ['digital_sale_message', 'Satın alana giden mesaj', 9], ['sale_message', 'Genel teşekkür mesajı', 4]] as [string, string, number][]).map(([k, ad, sat]) => (
+              <div key={k} style={{ marginBottom: 10 }}>
+                <label htmlFor={'duk-' + k} style={{ fontSize: 13, fontWeight: 700 }}>{ad}</label>
+                <textarea id={'duk-' + k} rows={sat} value={dukYazi[k]} onChange={(e) => { setDukYazi({ ...dukYazi, [k]: e.target.value }); setDukSor(false); }} style={{ ...girdi, marginTop: 4, marginBottom: 2 }} />
+                <details style={{ fontSize: 13, color: '#777' }}><summary>Şu an Etsy’de olan</summary><p style={{ whiteSpace: 'pre-wrap' }}>{duk.simdi[k] || '(boş)'}</p></details>
+              </div>
+            ))}
+            {dukSor ? (
+              <div style={{ background: '#fff0fa', borderRadius: 10, padding: 12 }}>
+                <p style={{ margin: '0 0 8px', fontSize: 14 }}>Bu dört yazı Etsy’de eskilerin yerine geçecek, yeni bölümler açılacak. Eski yazılar panelde saklanır.</p>
+                <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is} onClick={() => yap('dukyaz', { is: 'dukkanyaz', yazi: dukYazi }, (d) => { setDuk({ ...duk, simdi: d.simdi }); setDukSor(false); setMesaj('Dükkân yazıları güncellendi, ' + d.bolumlenen + ' taslak bölümüne kondu'); })}>{is === 'dukyaz' ? 'Yazılıyor…' : 'Evet, değiştir'}</button>{' '}
+                <button style={dugme('#eee', '#222')} onClick={() => setDukSor(false)}>Vazgeç</button>
+              </div>
+            ) : <button style={{ ...dugme('#1b7f3b'), width: '100%' }} disabled={!!is} onClick={() => setDukSor(true)}>Etsy’ye yaz</button>}
+            {duk.eski && <button style={{ ...dugme('#eee', '#222'), width: '100%', marginTop: 8 }} onClick={() => { setDukYazi(duk.eski); setDukSor(false); }}>En eski yazıları kutulara geri koy</button>}
+
+            <h3 style={{ fontSize: 15, margin: '20px 0 4px' }}>2. Senin yapıştıracakların</h3>
+            <p style={{ fontSize: 13, color: '#777', margin: '0 0 8px' }}>Etsy bunları dışarıdan değiştirmeye izin vermiyor.</p>
+            {duk.elle.map((e: any) => (
+              <details key={e.ad} style={{ borderTop: '1px solid #eee', padding: '10px 0' }}>
+                <summary style={{ fontSize: 14, fontWeight: 700, minHeight: 26 }}>{e.ad}</summary>
+                <p style={{ fontSize: 13, color: '#777', margin: '6px 0' }}>Yeri: {e.yer}</p>
+                <p style={{ whiteSpace: 'pre-wrap', fontSize: 14, background: '#faf7f2', borderRadius: 10, padding: 12, margin: '0 0 8px' }}>{e.metin}</p>
+                <button style={dugme('#eee', '#222')} onClick={async () => { try { await navigator.clipboard.writeText(e.metin); setMesaj(e.ad + ' kopyalandı'); } catch (x) { setMesaj('Kopyalanamadı, yazıya basılı tut'); } }}>Kopyala</button>
+              </details>
+            ))}
+          </>
+        )}
+      </section>
+
+      <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>Ayarlar</h2>
         <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('bag', { is: 'baglanti' }, setBag)}>{is === 'bag' ? 'Bakılıyor…' : 'İkinci dükkân bağlantısını dene'}</button>{' '}
         <button style={dugme('#eee', '#222')} disabled={!!is} onClick={bagla}>Yeniden bağla</button>
@@ -303,8 +349,12 @@ export default function PaketSayfasi() {
           </div>
         )}
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 12 }}>
+          <input type="checkbox" checked={v.ayar.otoTaslak} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', otoTaslak: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
+          <span><b>Hazır olanların taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Yaptığın paket ve modeller gün içinde sırayla Etsy taslağına gider. Yayınlamaz, sen seçersin.</span></span>
+        </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 12 }}>
           <input type="checkbox" checked={v.ayar.otomatik} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', otomatik: e.target.checked })} style={{ width: 22, height: 22 }} />
-          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>Akşam yeni setin paketini yapar, taslaklarını açar. Yayınlamaz. Önce bir paketi elle dene.</span></span>
+          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>Sen basmadan da her akşam yeni bir paket yapar. Yayınlamaz.</span></span>
         </label>
         <h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Taslak fiyatları (dolar)</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>

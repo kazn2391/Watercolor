@@ -33,10 +33,6 @@
       "schedule": "0 17 * * *"
     },
     {
-      "path": "/api/cron/paket/taslak",
-      "schedule": "0 18 * * *"
-    },
-    {
       "path": "/api/cron/paket/buyuk",
       "schedule": "0 19 * * *"
     },
@@ -59,6 +55,30 @@
     {
       "path": "/api/cron/pinterest/paylas4",
       "schedule": "0 22 * * *"
+    },
+    {
+      "path": "/api/cron/paket/taslak1",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/paket/taslak2",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/paket/taslak3",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/paket/taslak4",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/paket/taslak5",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/paket/taslak6",
+      "schedule": "0 18 * * *"
     }
   ]
 }

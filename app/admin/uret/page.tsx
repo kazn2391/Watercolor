@@ -354,6 +354,10 @@ export default function UretSayfasi() {
           <input type="checkbox" checked={a.otomatik} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otomatik: e.target.checked })} style={{ width: 22, height: 22 }} />
           <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>{a.denemeOnay ? 'Sabah onaylı konuyu çizer, akşam Etsy taslağını açar. Yayınlamaz.' : 'Önce 3’lük deneme yap ve “Denemeyi beğendim”e bas.'}</span></span>
         </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
+          <input type="checkbox" checked={!!a.otoTaslak} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otoTaslak: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
+          <span><b>Hazır setlerin taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Senin ürettiklerin de günde en çok 2 set olarak Etsy taslağına gider. Yayınlamaz.</span></span>
+        </label>
         <label htmlFor="gunluk" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde kaç set?</label>
         <select id="gunluk" value={a.gunluk} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunluk: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>
           <option value={1}>1 set</option>

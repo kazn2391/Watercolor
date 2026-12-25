@@ -42,6 +42,7 @@ export type ModelAdi = 'zimage' | 'gpt';
 
 export interface Ayar {
   otomatik: boolean;
+  otoTaslak: boolean; // elle uretilen hazir setlerin taslagi da kendiliginden acilir
   gunluk: number;
   png: boolean;
   upscale: boolean;
@@ -68,7 +69,7 @@ export interface Konu {
 }
 
 const VARSAYILAN: Ayar = {
-  otomatik: false, gunluk: 1, png: true, upscale: false, denemeOnay: false, kokId: '', sonrakiNo: null,
+  otomatik: false, otoTaslak: true, gunluk: 1, png: true, upscale: false, denemeOnay: false, kokId: '', sonrakiNo: null,
   hedefId: '', hedefAd: '',
 };
 

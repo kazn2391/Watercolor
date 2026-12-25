@@ -19,6 +19,7 @@ import { videoYap } from './paket-video';
 import { adimlar, kilavuzYap } from './paket-kilavuz';
 import { modelPdf, modelSunum } from './paket-model-sunum';
 import { modelleriOku } from './paket-arastir';
+import { bolumNo, bolumler, ilanBolumle } from './dukkan-yazi';
 import { zipAc, zipYap } from './paket-zip';
 import { aciklama, modelAciklama, modelYazisi, yazilariYaz, type Bilgi, type Urun, type Yazi } from './paket-seo';
 
@@ -39,6 +40,7 @@ const ETSY_DOSYA_SINIRI = 20 * 1024 * 1024;
 
 export interface PaketAyar {
   otomatik: boolean;
+  otoTaslak: boolean; // hazir olanlarin taslagi gun icinde kendiliginden acilir
   fiyat: Record<Urun | 'model', number>;
   kullanimAjanda: string;
   kullanimBaski: string; // okuma seti
@@ -46,7 +48,7 @@ export interface PaketAyar {
   kokId: string;
 }
 const VARSAYILAN: PaketAyar = {
-  otomatik: false,
+  otomatik: false, otoTaslak: true,
   fiyat: { ajanda: 9.99, okuma: 4.99, kit: 5.99, paket: 14.99, buyuk: 29.99, model: 6.99 },
   kullanimAjanda: '', kullanimBaski: '', kullanimKit: '', kokId: '',
 };
@@ -651,7 +653,7 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
     r = {
       listingId: await createDraftListing({
         title: y.baslik, description: aciklama(urun, y, bilgi, kullanim, p.temalar?.map((t: any) => t.ad)), tags: y.etiketler,
-        taxonomyId: kat.id, materials: ['digital file', 'pdf', 'png'], price: fiyat, isSupply: urun === 'kit',
+        taxonomyId: kat.id, materials: ['digital file', 'pdf', 'png'], price: fiyat, isSupply: urun === 'kit', shopSectionId: await bolumNo(urun),
       }, DUKKAN),
       kategori: kat.yol, fiyat, resim: 0, dosya: 0, video: false, kilavuz: kl,
     };
@@ -706,7 +708,7 @@ async function modelTaslak(id: string, p: any, kod: string, pid: string, r: any)
     r = {
       listingId: await createDraftListing({
         title: y.baslik, description: modelAciklama(y, md, pr.cikartma?.result?.adet || 0, !!urun.result.kilavuz, kul), tags: y.etiketler,
-        taxonomyId: kat.id, materials: ['digital file', 'pdf', 'png'], price: a.fiyat.model, isSupply: false,
+        taxonomyId: kat.id, materials: ['digital file', 'pdf', 'png'], price: a.fiyat.model, isSupply: false, shopSectionId: await bolumNo('m_' + kod),
       }, DUKKAN),
       kategori: kat.yol, fiyat: a.fiyat.model, resim: 0, dosya: 0, video: false, alt: y.alt, ad: md.ad,
     };
@@ -722,8 +724,46 @@ export async function modelIsi(id: string, kod: string, taslak: boolean, sureMs 
   if (!s || !['hazir', 'bitti', 'taslak'].includes(s.status) || s.result.tip === 'buyuk' || !s.result.malzeme) throw new Error('Once paketin hazir olmasi lazim');
   const k = (taslak ? 'taslak_m_' : 'm_') + kod;
   if (!kodMu(k)) throw new Error('Gecersiz model');
+  if (taslak) await bolumler(true).catch((e) => console.error('[paket] bolumler', e));
   const b = await parcalariCalistir(id, [k], 1, Date.now() + sureMs);
   if (b.kalan.length) throw new Error(b.hata || 'Model tamamlanmadi');
+}
+
+/** Hazir bekleyen bir isi taslaga cevirir. Yeni hazir olana yarim saat tanir: Kursat bakip degistirmek isteyebilir. */
+export async function siradakiTaslak(sureMs = 280000): Promise<string> {
+  const eski = (x: any) => Date.now() - new Date(x.updated_at).getTime() > 30 * 60000;
+  const paketler = (await paketleriOku(100)).reverse();
+  // 2028'i olmayan ilk surum paketler beklesin: once yenilenmeli
+  const p = paketler.find((x) => x.status === 'hazir' && eski(x) && (x.result.tip === 'buyuk' || x.result.yil2) && (x.result.otoDeneme || 0) < 3);
+  if (p) {
+    await satirYaz(p.id, 'hazir', { ...p.result, otoDeneme: (p.result.otoDeneme || 0) + 1 }, p.error || undefined);
+    await taslakBasla(p.id);
+    await taslaklariAc(p.id, sureMs);
+    return 'paket ' + p.id;
+  }
+  for (const x of paketler.filter((q) => ['hazir', 'bitti'].includes(q.status) && q.result.tip !== 'buyuk')) {
+    const pr = await parcalariOku(x.id);
+    for (const [k, v] of Object.entries(pr)) {
+      if (!k.startsWith('m_') || v.status !== 'tamam' || !eski(v)) continue;
+      const t = pr['taslak_' + k];
+      // Hata veren ertesi gune kalir, hep ayni ise takilmasin
+      if (t && (t.status !== 'hata' || Date.now() - new Date(t.updated_at).getTime() < 20 * 3600000)) continue;
+      await modelIsi(x.id, k.slice(2), true, sureMs);
+      return 'model ' + k + ' ' + x.id;
+    }
+  }
+  return '';
+}
+
+/** Daha once acilan taslaklari dogru dukkan bolumune koyar. */
+export async function taslaklariBolumle(): Promise<number> {
+  const b = await bolumler(true);
+  let n = 0;
+  for (const x of await paketleriOku(30)) for (const [k, v] of Object.entries(await parcalariOku(x.id))) {
+    if (!k.startsWith('taslak_') || !v.result?.listingId) continue;
+    try { await ilanBolumle(v.result.listingId, k.slice(7), b); n++; } catch (e) { console.error('[paket] bolum', k, e); } // silinmis ilan digerlerini durdurmasin
+  }
+  return n;
 }
 
 export async function taslakBasla(id: string): Promise<void> {
@@ -745,6 +785,7 @@ export async function taslaklariAc(id: string, sureMs = 270000): Promise<void> {
       p.yazilar = await yazilariYaz(p.tip === 'buyuk' ? p.temalar.map((t: any) => t.ad).join(', ') : p.tema.ad, p.konu, p.yil, urunler, p.yil2 || null);
       await satirYaz(id, 'taslak', p);
     }
+    await bolumler(true).catch((e) => console.error('[paket] bolumler', e));
     if (p.tip === 'buyuk') {
       let hepsi = true;
       for (const t of p.temalar) hepsi = (await kilavuzHazirla(t.id, bitis)) && hepsi;
