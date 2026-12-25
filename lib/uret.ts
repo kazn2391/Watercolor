@@ -43,7 +43,7 @@ export type ModelAdi = 'zimage' | 'gpt';
 export interface Ayar {
   otomatik: boolean;
   otoTaslak: boolean; // elle uretilen hazir setlerin taslagi da kendiliginden acilir
-  gunluk: number;
+  gunSinir: number; // 0: sinir yok, onayli konular bitene kadar cizer
   png: boolean;
   upscale: boolean;
   denemeOnay: boolean;
@@ -69,7 +69,7 @@ export interface Konu {
 }
 
 const VARSAYILAN: Ayar = {
-  otomatik: false, otoTaslak: true, gunluk: 1, png: true, upscale: false, denemeOnay: false, kokId: '', sonrakiNo: null,
+  otomatik: false, otoTaslak: true, gunSinir: 0, png: true, upscale: false, denemeOnay: false, kokId: '', sonrakiNo: null,
   hedefId: '', hedefAd: '',
 };
 
@@ -124,7 +124,7 @@ export async function ayarOku(): Promise<Ayar> {
 
 export async function ayarYaz(yama: Partial<Ayar>): Promise<Ayar> {
   const a = { ...(await ayarOku()), ...yama };
-  a.gunluk = a.gunluk === 2 ? 2 : 1;
+  a.gunSinir = [0, 1, 2, 4, 6].includes(a.gunSinir) ? a.gunSinir : 0;
   // Deneme begenilmeden otomatik calisma acilamaz
   if (!a.denemeOnay) a.otomatik = false;
   await satirYaz('uret_ayar', 'done', a);
@@ -692,6 +692,12 @@ export async function setHazirla(setId: string, sureMs: number): Promise<{ topla
   }
   const son = (await resimleriOku(setId)).filter((x) => !x.result.yedek && x.status === 'tamam');
   return { toplam: son.length, kalan: son.filter(eksik).length, hata };
+}
+
+/** Buyutulmesi ya da PNG'si eksik kalan resim sayisi. 0 ise taslak hemen acilabilir. */
+export async function eksikSay(setId: string): Promise<number> {
+  const a = await ayarOku();
+  return (await resimleriOku(setId)).filter((x) => !x.result.yedek && x.status === 'tamam' && ((a.png && !x.result.pngId) || (a.upscale && !x.result.buyuk))).length;
 }
 
 /** Taslak icin set bilgisi: Drive sayfasi okunmaz, kayitlardan gelir. */

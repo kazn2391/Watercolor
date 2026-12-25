@@ -352,16 +352,16 @@ export default function UretSayfasi() {
         <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>Ayarlar</h2>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
           <input type="checkbox" checked={a.otomatik} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otomatik: e.target.checked })} style={{ width: 22, height: 22 }} />
-          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>{a.denemeOnay ? 'Sabah onaylı konuyu çizer, akşam Etsy taslağını açar. Yayınlamaz.' : 'Önce 3’lük deneme yap ve “Denemeyi beğendim”e bas.'}</span></span>
+          <span><b>Her gün kendiliğinden çalış</b><br /><span style={{ fontSize: 13, color: '#777' }}>{a.denemeOnay ? 'Gün boyu onayladığın konuları sırayla çizer, taslağını açar. Yayınlamaz.' : 'Önce 3’lük deneme yap ve “Denemeyi beğendim”e bas.'}</span></span>
         </label>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
           <input type="checkbox" checked={!!a.otoTaslak} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otoTaslak: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
-          <span><b>Hazır setlerin taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Senin ürettiklerin de günde en çok 2 set olarak Etsy taslağına gider. Yayınlamaz.</span></span>
+          <span><b>Hazır setlerin taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Senin ürettiklerin de gün boyu sırayla Etsy taslağına gider. Yayınlamaz.</span></span>
         </label>
-        <label htmlFor="gunluk" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde kaç set?</label>
-        <select id="gunluk" value={a.gunluk} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunluk: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>
-          <option value={1}>1 set</option>
-          <option value={2}>2 set</option>
+        <label htmlFor="gun-sinir" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde en çok kaç set çizsin?</label>
+        <select id="gun-sinir" value={a.gunSinir} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunSinir: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>
+          <option value={0}>Sınır yok, onayladıklarım bitene kadar</option>
+          {[1, 2, 4, 6].map((n) => <option key={n} value={n}>{n} set</option>)}
         </select>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
           <input type="checkbox" checked={a.png} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', png: e.target.checked })} style={{ width: 22, height: 22 }} />

@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
-import { ayarOku, konularOku, konularYaz, konuSec, setAc, setCiz, setleriOku, hazirlikCalistir, CIZILEN } from '@/lib/uret';
+import { ayarOku, durumKap, eksikSay, konularOku, konularYaz, konuSec, satirOku, satirYaz, setAc, setCiz, setleriOku, hazirlikCalistir, CIZILEN } from '@/lib/uret';
 import { POST as taslakAc } from '@/app/api/etsy/create-draft/route';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-// ciz     : sabah, onayli konulardan gunluk set sayisi kadar cizim baslatir
-// taslak1 : aksam, hazir olan en eski set icin Etsy TASLAGI acar
-// taslak2 : ayni is, gunde 2 set secildiyse ikincisi icin
+// ciz1..8  : gun boyu, her seferinde onayli bir konuyu cizmeye baslar
+// tur1..22 : her seferinde siradaki hazir set icin TEK adim atar:
+//            resimleri eksikse buyutur/PNG yapar, tamamsa Etsy TASLAGI acar
+// (Vercel ucretsiz planda her zamanlanmis is gunde bir kez calisir, o yuzden cok satir var.)
 // Hicbiri ilani YAYINLAMAZ. Otomatik kapaliyken hicbiri is yapmaz.
 export async function GET(req: Request, { params }: { params: { is: string } }) {
   const gizli = process.env.CRON_SECRET;
@@ -17,40 +18,55 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
   try {
     const ayar = await ayarOku();
     // Cizim yalniz otomatik acikken; hazir setlerin taslagi kendi ayariyla da calisir
-    const taslakIsi = /^(hazirla|taslak)/.test(params.is) && ayar.otoTaslak && ayar.denemeOnay;
+    const taslakIsi = /^tur\d+$/.test(params.is) && ayar.otoTaslak && ayar.denemeOnay;
     if (!ayar.otomatik && !taslakIsi) return NextResponse.json({ atlandi: 'otomatik kapali' });
 
-    if (params.is === 'ciz') {
+    if (/^ciz\d+$/.test(params.is)) {
       const v = await konularOku();
       const onayli = v.konular.filter((k) => k.durum === 'onayli');
-      const baslayan: string[] = [];
-      for (const k of onayli.slice(0, ayar.gunluk)) {
+      const gun = (t: any) => new Date(new Date(t).getTime() + 3 * 3600000).toISOString().slice(0, 10);
+      const bugunku = (await setleriOku(40)).filter((x) => x.result.adet >= 10 && x.result.olusturma && gun(x.result.olusturma) === gun(Date.now()));
+      let baslayan = '', durdu = '';
+      if (ayar.gunSinir && bugunku.filter((x) => x.status !== 'hata').length >= ayar.gunSinir) durdu = 'gunluk sayi doldu';
+      // Kredi bittiyse butun konular bosa harcanmasin
+      else if (bugunku.filter((x) => x.status === 'hata').length >= 2) durdu = 'bugun iki set hata verdi';
+      else if (onayli.length) {
+        const k = onayli[0];
         const setId = await setAc(k, CIZILEN);
         k.durum = 'uretildi';
         await konularYaz(v);
         await setCiz(setId);
-        baslayan.push(k.ad);
+        baslayan = k.ad;
+        // Cizim hic baslamadiysa konu kaybolmaz, sonra yeniden denenir
+        if ((await satirOku(setId))?.status === 'hata') {
+          const t = await konularOku();
+          t.konular.forEach((x) => { if (x.id === k.id) x.durum = 'onayli'; });
+          await konularYaz(t);
+        }
       }
-      // Onayli konu azaldiysa ve oneri beklemiyorsa yeni liste hazirla (onayi Kursat verir)
-      const bekleyenVar = v.konular.some((k) => k.durum === 'bekliyor');
+      // Onayli konu azaldiysa ve oneri beklemiyorsa yeni liste hazirla (onayi Kursat verir). Arama paralidir: gunde en cok iki kez
       let yeniKonu = 0;
-      if (!bekleyenVar && onayli.length - baslayan.length < 2) yeniKonu = (await konuSec()).length;
-      return NextResponse.json({ baslayan, yeniKonu });
+      if (['ciz1', 'ciz5'].includes(params.is) && !v.konular.some((k) => k.durum === 'bekliyor') && v.konular.filter((k) => k.durum === 'onayli').length < 2) yeniKonu = (await konuSec()).length;
+      return NextResponse.json({ baslayan, durdu, yeniKonu });
     }
 
-    // Taslaktan once resimleri buyutur, PNG yapar
-    if (params.is === 'hazirla1' || (params.is === 'hazirla2' && (ayar.gunluk === 2 || taslakIsi))) {
-      const hazir = (await setleriOku(20)).reverse().filter((x) => x.status === 'hazir' && x.result.adet >= 10 && !x.result.kapakEski);
-      const s = hazir[params.is === 'hazirla1' ? 0 : 1];
+    if (/^tur\d+$/.test(params.is)) {
+      const hepsi = (await setleriOku(60)).reverse();
+      // Sunucu suresi dolup yarida kalan hazirlik: resimler kayitli, guvenle surer
+      for (const x of hepsi) if (x.status === 'hazirlik' && Date.now() - new Date(x.updated_at).getTime() > 15 * 60000 && (await durumKap(x.id, 'hazirlik', 'hazir'))) { x.status = 'hazir'; x.error = null; }
+      const s = hepsi.find((x) => x.status === 'hazir' && !x.error && x.result.adet >= 10 && !x.result.kapakEski);
       if (!s) return NextResponse.json({ atlandi: 'hazir set yok' });
-      return NextResponse.json({ set: s.result.ad, sonuc: await hazirlikCalistir(s.id, 240000) });
-    }
-
-    if (params.is === 'taslak1' || (params.is === 'taslak2' && (ayar.gunluk === 2 || taslakIsi))) {
-      const s = (await setleriOku(20))
-        .reverse()
-        .find((x) => x.status === 'hazir' && !x.error && x.result.adet >= 10 && !x.result.kapakEski);
-      if (!s) return NextResponse.json({ atlandi: 'hazir set yok' });
+      if ((await eksikSay(s.id)) > 0) {
+        const sonuc = await hazirlikCalistir(s.id, 240000);
+        const kalan = await eksikSay(s.id);
+        const son = await satirOku(s.id);
+        if (kalan > 0 && son?.status === 'hazir') {
+          // Uc denemede bitmeyen set sirayi tikamasin: hatasi panelde gorunur
+          const deneme = (son.result.hazirDeneme || 0) + 1;
+          await satirYaz(s.id, 'hazir', { ...son.result, hazirDeneme: deneme >= 3 ? 0 : deneme }, deneme >= 3 ? 'Resimler hazirlanamadi (' + kalan + ' kaldi): ' + String(sonuc?.hata || '').slice(0, 200) : null);
+        }
+        return NextResponse.json({ set: s.result.ad, sonuc, kalan });
+      }
       const cevap = await taslakAc(
         new Request('https://ic.cagri/api/etsy/create-draft?key=' + encodeURIComponent(gizli), {
           method: 'POST',
