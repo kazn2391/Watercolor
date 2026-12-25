@@ -91,7 +91,7 @@ export async function ajandaGorselleri(m: Malzeme, yil: number, sayfaSay: number
     () => tek('Weekly pages', 'Sunday start and Monday start both included', d.w11, g, 4),
     () => tek('Track your habits', 'One tracker for every month, plus a reading log', d.h2, r, 5),
     () => pano(m, yil + ' + Any Year', 'Two planners: one dated, one you can reuse every year', tablet(U(d.kapak), 90, 860, 1560, -4) + tablet(U(u.kapak), 1350, 1380, 1560, 4), g),
-    () => listePano(m, 'Works with', ['iPad: GoodNotes, Notability, Noteshelf', 'Android tablets: Samsung Notes, Xodo', 'In GoodNotes on Android, use read-only mode to open the links', 'Not made for Kindle, reMarkable or small phone screens', 'Digital files only, nothing is shipped'], r, ch(6, 1150, 2920, 700, 640)),
+    () => listePano(m, 'Works with', ['iPad: GoodNotes, Notability, Noteshelf', 'Android tablets: Samsung Notes, Xodo', 'Links not opening? Turn on reading mode: the book icon in Samsung Notes, read-only mode in GoodNotes', 'Not made for Kindle, reMarkable or small phone screens', 'Digital files only, nothing is shipped'], r, ch(6, 1150, 2920, 700, 640)),
     () => pano(m, 'Bonus stickers', cik.length + ' PNG stickers for your pages', cik.map((c, i) => { const b = kutula(c, 780, 640), sr = Math.min(3, cik.length - Math.floor(i / 3) * 3); return resimSvg(U(c.png), 200 + (3 - sr) * 450 + (i % 3) * 900 + (800 - b.w) / 2, 840 + Math.floor(i / 3) * 690 + (640 - b.h) / 2, b.w, b.h, (i % 2 ? 1 : -1) * 4); }).join(''), g),
   ]);
 }

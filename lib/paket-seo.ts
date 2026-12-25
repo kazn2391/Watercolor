@@ -82,7 +82,7 @@ const AJ = (b: Bilgi) => [
 const OK = ['• 1 PDF, 4 pages, US Letter, 300 dpi', '• 10 bookmarks (2 x 6 inches each)', '• 4 book labels', '• 1 reading log'];
 const KI = ['• 1 PDF, 6 pages, US Letter, 300 dpi', '• 4 pattern papers', '• 10 tags', '• 9 lined journal cards'];
 const ICINDE = ['• Year page, 12 month pages, weekly pages', '• One page for every day: schedule, to do, top three, notes, gratitude', '• Habit tracker for every month', '• Reading log and note pages', '• Tabs on every page, so you can jump to any month'];
-const UYUM = ['• iPad: GoodNotes, Notability, Noteshelf', '• Android tablets: Samsung Notes, Xodo', '• In GoodNotes on Android, Windows and the web, links open in read-only mode', '• Not made for Kindle, reMarkable or small phone screens', '• Landscape pages, text in English'];
+const UYUM = ['• iPad: GoodNotes, Notability, Noteshelf', '• Android tablets: Samsung Notes, Xodo', '• Links open in reading mode: tap the book icon in Samsung Notes, or use read-only mode in GoodNotes', '• Not made for Kindle, reMarkable or small phone screens', '• Landscape pages, text in English'];
 
 /** Aciklama iskeleti. kullanim: Kursat'in kendi yazdigi metin; bos ise bolum hic konmaz. */
 export function aciklama(urun: Urun, y: Yazi, b: Bilgi, kullanim: string, temalar: string[] = []): string {
