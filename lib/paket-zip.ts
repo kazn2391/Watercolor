@@ -22,3 +22,15 @@ export function zipYap(dosyalar: { ad: string; veri: Buffer }[]): Buffer {
   son.writeUInt32LE(0x06054b50, 0); son.writeUInt16LE(dosyalar.length, 8); son.writeUInt16LE(dosyalar.length, 10); son.writeUInt32LE(dz.length, 12); son.writeUInt32LE(yer, 16);
   return Buffer.concat([...govde, dz, son]);
 }
+
+/** Yalniz zipYap ile yapilmis (sikistirmasiz) zip'i acar. */
+export function zipAc(b: Buffer): { ad: string; veri: Buffer }[] {
+  const o: { ad: string; veri: Buffer }[] = [];
+  for (let i = 0; i + 30 <= b.length && b.readUInt32LE(i) === 0x04034b50;) {
+    const boy = b.readUInt32LE(i + 18), n = b.readUInt16LE(i + 26), e = b.readUInt16LE(i + 28), bas = i + 30 + n + e;
+    o.push({ ad: b.toString('utf8', i + 30, i + 30 + n), veri: b.subarray(bas, bas + boy) });
+    i = bas + boy;
+  }
+  if (!o.length) throw new Error('Zip okunamadi');
+  return o;
+}

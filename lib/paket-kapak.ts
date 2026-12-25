@@ -24,14 +24,14 @@ const golge = (x: number, y: number, w: number, h: number, r: number, aci: numbe
   [44, 36, 29, 22, 16, 10, 5, 0].map((d) => '<rect x="' + (x - d) + '" y="' + (y - d + 24) + '" width="' + (w + 2 * d) + '" height="' + (h + 2 * d) + '" rx="' + (r + d) + '"/>').join('') + '</g>';
 const kare = (uri: string, x: number, y: number, w: number, h: number, aci = 0, r = 14) => golge(x, y, w, h, r, aci) + resimSvg(uri, x, y, w, h, aci);
 /** Tablet cercevesi icinde ajanda sayfasi (4:3). */
-function tablet(uri: string, x: number, y: number, w: number, aci = 0) {
+export function tablet(uri: string, x: number, y: number, w: number, aci = 0) {
   const k = w * 0.028, ic = w - 2 * k, h = (ic * AH) / AW + 2 * k;
   return golge(x, y, w, h, w * 0.05, aci) + '<g transform="rotate(' + aci + ' ' + (x + w / 2) + ' ' + (y + h / 2) + ')"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#1d1b1a"/>' +
     resimSvg(uri, x + k, y + k, ic, h - 2 * k) + '</g>';
 }
 const tabletH = (w: number) => ((w - w * 0.056) * AH) / AW + w * 0.056;
 
-async function karakterler(m: Malzeme): Promise<(i: number, x: number, alt: number, w: number, h: number, yan?: 'sol' | 'sag' | 'orta') => string> {
+export async function karakterler(m: Malzeme): Promise<(i: number, x: number, alt: number, w: number, h: number, yan?: 'sol' | 'sag' | 'orta') => string> {
   const u = await Promise.all(m.cizim.map(async (c) => veri((await kucult(c, 900)).png)));
   return (i, x, alt, w, h, yan = 'orta') => {
     const c = m.cizim[i % u.length], b = kutula(c, w, h);
@@ -54,7 +54,7 @@ export async function ajandaSayfalari(m: Malzeme, yil: number | null, anahtar: s
 const U = (b: Buffer) => veri(b);
 
 /** Ic gorsel: ustte baslik, ortada icerik. */
-function pano(m: Malzeme, baslik: string, alt: string, ic: string, renk: string): Promise<Buffer> {
+export function pano(m: Malzeme, baslik: string, alt: string, ic: string, renk: string): Promise<Buffer> {
   const h = bas(baslik, 110, 270, renk);
   return jpg(h.svg + (alt ? satirla(alt, 'B', 84, 2500).map((s, i) => yaziSvg(s, S / 2, h.alt + 130 + i * 104, 'B', 84, MUREKKEP, 'orta')).join('') : '') + ic, 2 / 3);
 }

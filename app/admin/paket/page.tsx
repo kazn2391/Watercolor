@@ -13,8 +13,19 @@ const MESGUL = ['bak', 'yapiliyor', 'taslak'];
 const URUN: Record<string, string> = { ajanda: 'Ajanda', okuma: 'Okuma seti', kit: 'Süsleme kiti', paket: '3’ü 1 arada', buyuk: 'Büyük paket (3 tema)' };
 const PARCA: Record<string, string> = {
   pazar: 'Ajanda (Pazar)', pazartesi: 'Ajanda (Pazartesi)', okuma: 'Okuma seti', kit: 'Süsleme kiti', cikartma: 'Çıkartmalar', gajanda: 'Ajanda görselleri',
-  gokuma: 'Okuma görselleri', gkit: 'Kit görselleri', gpaket: 'Paket kapağı', video: 'Video', bkapak: 'Büyük kapak', bpdf: 'İndirme dosyası',
+  gokuma: 'Okuma görselleri', gkit: 'Kit görselleri', gpaket: 'Paket kapağı', video: 'Video', bkapak: 'Büyük kapak', bpdf: 'İndirme dosyası', kilavuz: 'Nasıl kullanılır dosyası',
 };
+
+// Kursat'in kendi anlattigi (25 Aralik 2026), Ingilizceye cevrilmis hali. Okuyup kaydetmeden hicbir yere girmez.
+const ANLATTIGIN_AJANDA = `You can use it in GoodNotes, Notability, Noteshelf, Samsung Notes or Xodo.
+I tried it on my phone. First I opened my notes app, then I added the planner from the PDF option.
+Before you tap the links, tap the book icon at the top.
+Then you can tap the days and the months to move between pages.
+Turn the book icon off and you can tap and write as normal.
+You can also add any stickers you like on top.`;
+const ANLATTIGIN_BASKI = `You can print the bookmarks on any paper, A4 size is fine.
+Then cut them with scissors any way you like and punch the holes.
+The rest is up to your own creative hands!`;
 
 const kart: React.CSSProperties = { background: 'white', borderRadius: 14, padding: 16, marginBottom: 14, border: '1px solid #e8e0d5' };
 const dugme = (renk = '#0b0b0b', yazi = 'white'): React.CSSProperties => ({ padding: '12px 16px', minHeight: 46, background: renk, color: yazi, border: 'none', borderRadius: 10, fontSize: 15, fontWeight: 700 });
@@ -34,7 +45,7 @@ export default function PaketSayfasi() {
   const [tema, setTema] = useState({ ad: '', r: '#C62F35', g: '#4B7332' });
   const [buyutulen, setBuyutulen] = useState('');
   const [fiyat, setFiyat] = useState<Record<string, string>>({});
-  const [metin, setMetin] = useState<{ a?: string; b?: string }>({});
+  const [metin, setMetin] = useState<{ a?: string; b?: string; c?: string }>({});
   const [bag, setBag] = useState<any>(null);
   const acikRef = useRef('');
   acikRef.current = acik;
@@ -137,7 +148,7 @@ export default function PaketSayfasi() {
         <h2 style={{ fontSize: 18, margin: '0 0 8px' }}>Paketler</h2>
         {v.paketler.length === 0 && <p style={{ color: '#666', margin: 0 }}>Henüz paket yok.</p>}
         {v.paketler.map((p: any) => {
-          const biten = Object.entries(p.parca).filter(([k, x]: any) => !k.startsWith('taslak_') && x.status === 'tamam').length;
+          const biten = Object.entries(p.parca).filter(([k, x]: any) => !k.startsWith('taslak_') && k !== 'kilavuz' && x.status === 'tamam').length;
           const taslaklar = Object.entries(p.parca).filter(([k]) => k.startsWith('taslak_')) as [string, any][];
           const surdur = p.status === 'hata' || (['bak', 'yapiliyor'].includes(p.status) && eskiDakika(p) > 6);
           return (
@@ -217,6 +228,8 @@ export default function PaketSayfasi() {
                     {!sec && ['hazir', 'hata', 'uygunsuz'].includes(p.status) && p.tip !== 'buyuk' && !p.telif && p.adaylar.length >= 5 && !taslaklar.some(([, x]) => x.etsyUrl) && (
                       <button style={dugme('#eee', '#222')} onClick={() => { setSec(p.secim || []); setTema({ ad: p.tema?.ad || '', r: p.tema?.r || '#C62F35', g: p.tema?.g || '#4B7332' }); }}>Çizimleri, adı, rengi değiştir</button>
                     )}
+                    {['hazir', 'bitti'].includes(p.status) && p.tip !== 'buyuk' && <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('kilavuz', { is: 'kilavuz', id: p.id })}>{is === 'kilavuz' ? 'Hazırlanıyor…' : p.parca.kilavuz?.pdf ? 'Nasıl kullanılırı yenile' : 'Nasıl kullanılırı hazırla'}</button>}
+                    {p.parca.kilavuz?.pdf && <a href={'https://drive.google.com/file/d/' + p.parca.kilavuz.pdf + '/view'} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#eee', '#222'), textDecoration: 'none' }}>Kılavuz PDF’ini aç</a>}
                     {p.klasorId && <a href={'https://drive.google.com/drive/folders/' + p.klasorId} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#eee', '#222'), textDecoration: 'none' }}>Drive’da aç</a>}
                     {['uygunsuz', 'hata'].includes(p.status) && <button style={dugme('#fff', '#a33')} disabled={!!is} onClick={() => yap('sil', { is: 'sil', id: p.id }, () => setAcik(''))}>Listeden kaldır</button>}
                   </div>
@@ -257,12 +270,17 @@ export default function PaketSayfasi() {
         </div>
         <button style={dugme()} disabled={!!is || Object.keys(fiyat).length === 0} onClick={() => yap('ayar', { is: 'ayar', fiyat }, () => { setFiyat({}); setMesaj('Fiyatlar kaydedildi'); })}>Fiyatları kaydet</button>
         <h3 style={{ fontSize: 15, margin: '18px 0 4px' }}>“Nasıl kullanılır” yazısı</h3>
-        <p style={{ fontSize: 13, color: '#777', margin: '0 0 8px' }}>Etsy yönergelerin senin yazın olmasını istiyor. İngilizce yaz, sistem her açıklamaya aynen koyar. Boş kalırsa bu bölüm hiç çıkmaz.</p>
+        <p style={{ fontSize: 13, color: '#777', margin: '0 0 8px' }}>Etsy yönergelerin senin yazın olmasını istiyor. İngilizce yaz, her satır bir adım olur. Aynı yazı ilan açıklamasına, ilan resmine ve müşterinin PDF kılavuzuna girer. Boş kalırsa hiçbiri çıkmaz.</p>
+        {!v.ayar.kullanimAjanda && !v.ayar.kullanimBaski && metin.a === undefined && metin.b === undefined && (
+          <button style={{ ...dugme('#fff0fa', '#0b0b0b'), marginBottom: 10 }} onClick={() => setMetin({ a: ANLATTIGIN_AJANDA, b: ANLATTIGIN_BASKI })}>Sana anlattığım yazıyı kutulara koy</button>
+        )}
         <label htmlFor="kul-a" style={{ fontSize: 13 }}>Ajanda</label>
         <textarea id="kul-a" rows={5} value={metin.a ?? v.ayar.kullanimAjanda} onChange={(e) => setMetin({ ...metin, a: e.target.value })} style={{ ...girdi, marginTop: 4 }} />
-        <label htmlFor="kul-b" style={{ fontSize: 13 }}>Baskı ürünleri</label>
+        <label htmlFor="kul-b" style={{ fontSize: 13 }}>Okuma seti (ayraçlar)</label>
         <textarea id="kul-b" rows={4} value={metin.b ?? v.ayar.kullanimBaski} onChange={(e) => setMetin({ ...metin, b: e.target.value })} style={{ ...girdi, marginTop: 4 }} />
-        <button style={dugme()} disabled={!!is || (metin.a === undefined && metin.b === undefined)} onClick={() => yap('ayar', { is: 'ayar', kullanimAjanda: metin.a ?? v.ayar.kullanimAjanda, kullanimBaski: metin.b ?? v.ayar.kullanimBaski }, () => { setMetin({}); setMesaj('Yazı kaydedildi'); })}>Yazıyı kaydet</button>
+        <label htmlFor="kul-c" style={{ fontSize: 13 }}>Süsleme kiti (etiket, kart, desenli kâğıt)</label>
+        <textarea id="kul-c" rows={3} value={metin.c ?? v.ayar.kullanimKit} onChange={(e) => setMetin({ ...metin, c: e.target.value })} style={{ ...girdi, marginTop: 4 }} />
+        <button style={dugme()} disabled={!!is || Object.keys(metin).length === 0} onClick={() => yap('ayar', { is: 'ayar', kullanimAjanda: metin.a ?? v.ayar.kullanimAjanda, kullanimBaski: metin.b ?? v.ayar.kullanimBaski, kullanimKit: metin.c ?? v.ayar.kullanimKit }, () => { setMetin({}); setMesaj('Yazı kaydedildi'); })}>Yazıyı kaydet</button>
       </section>
     </div>
   );

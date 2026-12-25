@@ -16,7 +16,8 @@ import { ajandaCiz, ajandaYili, AH, AW } from './paket-ajanda';
 import { cikartma, desenler, kitSayfalari, letterPdf, okumaSayfalari, type Malzeme } from './paket-baski';
 import { ajandaGorselleri, buyukKapak, kitGorselleri, okumaGorselleri, paketKapagi } from './paket-kapak';
 import { videoYap } from './paket-video';
-import { zipYap } from './paket-zip';
+import { adimlar, kilavuzYap } from './paket-kilavuz';
+import { zipAc, zipYap } from './paket-zip';
 import { aciklama, yazilariYaz, type Bilgi, type Urun, type Yazi } from './paket-seo';
 
 // =====================================================================
@@ -38,13 +39,14 @@ export interface PaketAyar {
   otomatik: boolean;
   fiyat: Record<Urun, number>;
   kullanimAjanda: string;
-  kullanimBaski: string;
+  kullanimBaski: string; // okuma seti
+  kullanimKit: string;
   kokId: string;
 }
 const VARSAYILAN: PaketAyar = {
   otomatik: false,
   fiyat: { ajanda: 9.99, okuma: 4.99, kit: 5.99, paket: 14.99, buyuk: 29.99 },
-  kullanimAjanda: '', kullanimBaski: '', kokId: '',
+  kullanimAjanda: '', kullanimBaski: '', kullanimKit: '', kokId: '',
 };
 
 const simdi = () => new Date().toISOString();
@@ -404,10 +406,38 @@ async function parcaUret(p: any, kod: string): Promise<any> {
     case 'gpaket': return gorseller([await paketKapagi(m, yil)], 'bundle');
     case 'video': return { video: await kaydet(p, 'calismaId', 'planner-video.mp4', await videoYap(m, yil, p.sayfaTop, p.yil2 || null), 'video/mp4') };
   }
+  if (kod === 'kilavuz') {
+    const a = await pAyarOku();
+    const k = await kilavuzYap({ m, yil, yil2: p.yil2 || null, ajanda: adimlar(a.kullanimAjanda), baski: adimlar(a.kullanimBaski), kit: adimlar(a.kullanimKit) });
+    const dosya: any[] = [{ ...(await kaydet(p, 'musteriId', 'Start-Here-How-To-Use.pdf', k.tam, PDF)), kim: 'tam' }];
+    if (k.ajanda) dosya.push({ ...(await kaydet(p, 'calismaId', 'How-To-Use-Planner.pdf', k.ajanda, PDF)), ad: 'Start-Here-How-To-Use.pdf', kim: 'ajanda' });
+    if (k.baski) dosya.push({ ...(await kaydet(p, 'calismaId', 'How-To-Print.pdf', k.baski, PDF)), ad: 'Start-Here-How-To-Print.pdf', kim: 'baski' });
+    if (k.kit) dosya.push({ ...(await kaydet(p, 'calismaId', 'How-To-Use-Journal-Kit.pdf', k.kit, PDF)), ad: 'Start-Here-How-To-Use.pdf', kim: 'kit' });
+    const gorsel: any[] = [];
+    for (const r of k.resimler) gorsel.push({ ...(await kaydet(p, 'calismaId', 'how-to-' + { ajanda: 'planner', baski: 'print', kit: 'journal-kit' }[r.tur] + '.jpg', r.jpg, 'image/jpeg')), kim: r.tur });
+    return { dosya, gorsel, ozet: metinOzeti(a) };
+  }
   throw new Error('Bilinmeyen parca: ' + kod);
 }
 
-const kodMu = (k: string) => (PARCALAR as readonly string[]).includes(k) || B_PARCA.includes(k) || /^taslak_(ajanda|okuma|kit|paket|buyuk)$/.test(k);
+const metinOzeti = (a: PaketAyar) => crypto.createHash('sha256').update(['2', a.kullanimAjanda, a.kullanimBaski, a.kullanimKit].map((x) => x.trim()).join('|')).digest('hex').slice(0, 16);
+
+/** Kilavuzu yapar; metin degismediyse yeniden yapmaz. Metin bossa kilavuz hic olmaz. */
+export async function kilavuzHazirla(id: string, bitis: number): Promise<boolean> {
+  const a = await pAyarOku(), s = await satirOku(id);
+  if (!s || !s.result.malzeme || !adimlar([a.kullanimAjanda, a.kullanimBaski, a.kullanimKit].join('\n')).length) return false;
+  const pid = parcaId(id, 'kilavuz'), eski = await satirOku(pid);
+  if (eski && eski.status === 'tamam') {
+    if (eski.result.ozet === metinOzeti(a)) return true;
+    for (const f of [...(eski.result.dosya || []), ...(eski.result.gorsel || [])]) { try { await oauthDeleteFile(f.id); } catch (e) {} }
+    await satirYaz(pid, 'hata', {}, 'yenileniyor');
+  }
+  const b = await parcalariCalistir(id, ['kilavuz'], 1, bitis);
+  if (b.kalan.length) throw new Error('Nasil kullanilir dosyasi yapilamadi. ' + b.hata);
+  return true;
+}
+
+const kodMu = (k: string) => k === 'kilavuz' || (PARCALAR as readonly string[]).includes(k) || B_PARCA.includes(k) || /^taslak_(ajanda|okuma|kit|paket|buyuk)$/.test(k);
 
 /** Parcayi kilitler: ayni parca iki cagrida birden yapilmaz (iki Etsy taslagi acilmasin). */
 async function parcaKilitle(pid: string): Promise<{ onceki: any } | null> {
@@ -564,7 +594,14 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
   const d = (k: string) => (pr[k]?.result?.dosya || []) as any[];
   const g = (k: string) => (pr[k]?.result?.gorsel || []) as any[];
   const y: Yazi = p.yazilar[urun];
-  const bilgi: Bilgi = { yil: p.yil, yil2: p.yil2 || null, tarihli2: p.tarihli2 || 0, tarihli: p.tarihli, tarihsiz: p.tarihsiz, cikartma: p.cikartma || pr.cikartma?.result?.adet || 0 };
+  const bilgi: Bilgi = { yil: p.yil, yil2: p.yil2 || null, tarihli2: p.tarihli2 || 0, tarihli: p.tarihli, tarihsiz: p.tarihsiz, cikartma: p.cikartma || pr.cikartma?.result?.adet || 0, kilavuz: false };
+
+  // Kilavuzlu/kilavuzsuz dizilis taslak acilirken belli olur, sonra degismez (yarim kalan taslakta dosyalar karismasin)
+  const kim = urun === 'ajanda' ? 'ajanda' : urun === 'okuma' ? 'baski' : urun === 'kit' ? 'kit' : 'tam';
+  const kd = d('kilavuz').find((f) => f.kim === kim);
+  const kl = r.listingId ? !!r.kilavuz : urun === 'buyuk' ? !!p.kilavuz : !!kd;
+  const kg = (t: string) => (kl ? g('kilavuz').filter((x) => x.kim === t) : []);
+  bilgi.kilavuz = kl;
 
   let dosya: any[] = [], gorsel: any[] = [];
   // Etsy ilan basina 5 dosya alir: 2 yilli pakette pazartesi baslangicli olanlar tek zip'te
@@ -579,20 +616,31 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
     gorsel = [...g('gpaket'), J[1], J[2], J[5], J[6], O[1], O[3], K[1], K[2], K[3]].filter(Boolean);
   }
   if (urun === 'buyuk') { dosya = d('bpdf'); gorsel = g('bkapak'); }
+  if (kl && kd) {
+    if (urun === 'ajanda') { dosya = [kd, ...d('pazar'), zip('Monday-start-and-Stickers.zip', 'pazartesi', 'cikartma')]; gorsel = [...gorsel.slice(0, 6), ...kg('ajanda'), ...gorsel.slice(6)]; }
+    if (urun === 'okuma' || urun === 'kit') { dosya = [...dosya, kd]; gorsel = [...gorsel, ...kg(kim)]; }
+    if (urun === 'paket') {
+      const pz = d('pazar'), bas = zip('Reading-Set-Journal-Kit-and-Stickers.zip', 'okuma', 'kit', 'cikartma');
+      dosya = p.yil2
+        ? [kd, pz[0], pz[2], { ad: dosyaAd(p, p.yil2 + '-and-Monday-start.zip'), tur: 'application/zip', ic: [pz[1], ...d('pazartesi')] }, bas]
+        : [kd, ...pz, pzt, bas];
+      gorsel = [...gorsel.slice(0, 5), ...kg('ajanda'), ...gorsel.slice(5, 9)];
+    }
+  }
   if (!dosya.length || !gorsel.length) throw new Error('Urun dosyalari eksik');
 
   // Taslak bir kez acilir; yarida kalirsa kaldigi yerden surer
   if (!r.listingId) {
     const kat = await kategoriBul(YOL[urun]);
     if (!kat) throw new Error('Etsy kategorisi bulunamadi');
-    const kullanim = [urun === 'ajanda' || urun === 'paket' || urun === 'buyuk' ? a.kullanimAjanda : '', urun !== 'ajanda' ? a.kullanimBaski : ''].filter((x) => x.trim()).join('\n\n');
+    const kullanim = [urun === 'ajanda' || urun === 'paket' || urun === 'buyuk' ? a.kullanimAjanda : '', urun !== 'ajanda' && urun !== 'kit' ? a.kullanimBaski : '', urun !== 'ajanda' && urun !== 'okuma' ? a.kullanimKit : ''].filter((x) => x.trim()).join('\n\n');
     const fiyat = a.fiyat[urun];
     r = {
       listingId: await createDraftListing({
         title: y.baslik, description: aciklama(urun, y, bilgi, kullanim, p.temalar?.map((t: any) => t.ad)), tags: y.etiketler,
         taxonomyId: kat.id, materials: ['digital file', 'pdf', 'png'], price: fiyat, isSupply: urun === 'kit',
       }, DUKKAN),
-      kategori: kat.yol, fiyat, resim: 0, dosya: 0, video: false,
+      kategori: kat.yol, fiyat, resim: 0, dosya: 0, video: false, kilavuz: kl,
     };
     r.etsyUrl = 'https://www.etsy.com/your/shops/me/listing-editor/edit/' + r.listingId;
     await satirYaz(pid, 'calisiyor', r);
@@ -606,7 +654,10 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
   for (let i = r.dosya; i < dosya.length; i++) {
     const f = dosya[i];
     const b = f.ic
-      ? zipYap(await Promise.all(f.ic.map(async (x: any) => ({ ad: x.ad, veri: await downloadDriveFile(x.id, true) }))))
+      ? zipYap((await Promise.all(f.ic.map(async (x: any) => {
+          const v = await downloadDriveFile(x.id, true);
+          return x.tur === 'application/zip' ? zipAc(v) : [{ ad: x.ad, veri: v }]; // zip icinde zip olmasin
+        }))).flat())
       : await downloadDriveFile(f.id, true);
     if (b.length > ETSY_DOSYA_SINIRI) throw new Error(f.ad + ' 20 MB sinirini asiyor');
     await dene(() => uploadListingFile(r.listingId, b, f.ad.slice(-68), DUKKAN, f.tur));
@@ -644,6 +695,12 @@ export async function taslaklariAc(id: string, sureMs = 270000): Promise<void> {
       p.yazilar = await yazilariYaz(p.tip === 'buyuk' ? p.temalar.map((t: any) => t.ad).join(', ') : p.tema.ad, p.konu, p.yil, urunler, p.yil2 || null);
       await satirYaz(id, 'taslak', p);
     }
+    if (p.tip === 'buyuk') {
+      let hepsi = true;
+      for (const t of p.temalar) hepsi = (await kilavuzHazirla(t.id, bitis)) && hepsi;
+      p.kilavuz = hepsi;
+      await satirYaz(id, 'taslak', p);
+    } else await kilavuzHazirla(id, bitis);
     const b = await parcalariCalistir(id, urunler.map((u) => 'taslak_' + u), 2, bitis);
     if (b.kalan.length) throw new Error(b.kalan.length + ' taslak tamamlanmadi, tekrar bas (acilan yeniden acilmaz). ' + b.hata);
     await satirYaz(id, 'bitti', p);

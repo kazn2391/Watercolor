@@ -7,7 +7,7 @@ import { getEtsyApiKeyHeader, getEtsyShopId, getValidEtsyToken } from '@/lib/ets
 import { supabaseAdmin } from '@/lib/supabase';
 import {
   PARCALAR, URUNLER, buyukAc, buyukIcinBos, devamEt, kategoriler, pAyarOku, pAyarYaz, paketAc, paketMi, paketYurut, paketleriOku,
-  drivesiIngilizce, parcalariOku, resimAdres, secimDegistir, taslakBasla, taslaklariAc,
+  drivesiIngilizce, kilavuzHazirla, parcalariOku, resimAdres, secimDegistir, taslakBasla, taslaklariAc,
 } from '@/lib/paket';
 
 export const dynamic = 'force-dynamic';
@@ -31,15 +31,15 @@ export async function GET(req: Request) {
         id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ad: p.ad, no: p.no, tip: p.tip, tema: p.tema, neden: p.neden, telif: !!p.telif,
         secim: p.secim || [], sayfaTop: p.sayfaTop || 0, yil: p.yil, klasorId: p.klasorId || '',
         adaylar: benim ? (p.adaylar || []).map((a: any) => ({ no: a.no, dolu: a.dolu, url: resimAdres(a.id) })) : [],
-        parca: benim ? Object.fromEntries(Object.entries(benim).map(([k, v]: any) => [k, { status: v.status, error: v.error, etsyUrl: v.result?.etsyUrl, fiyat: v.result?.fiyat, kategori: v.result?.kategori, videoHata: v.result?.videoHata }])) : {},
+        parca: benim ? Object.fromEntries(Object.entries(benim).map(([k, v]: any) => [k, { status: v.status, error: v.error, etsyUrl: v.result?.etsyUrl, fiyat: v.result?.fiyat, kategori: v.result?.kategori, videoHata: v.result?.videoHata, pdf: k === 'kilavuz' ? v.result?.dosya?.[0]?.id : undefined }])) : {},
         gorseller: benim
-          ? ['gpaket', 'gajanda', 'gokuma', 'gkit', 'bkapak'].flatMap((k) => (benim[k]?.result?.gorsel || []).slice(0, k === 'bkapak' ? 1 : 8).map((g: any) => ({ k, url: resimAdres(g.id) })))
+          ? ['gpaket', 'gajanda', 'kilavuz', 'gokuma', 'gkit', 'bkapak'].flatMap((k) => (benim[k]?.result?.gorsel || []).slice(0, k === 'bkapak' ? 1 : 8).map((g: any) => ({ k, url: resimAdres(g.id) })))
           : [],
         yazilar: benim ? p.yazilar : undefined,
       };
     });
     return NextResponse.json({
-      ayar: { otomatik: ayar.otomatik, fiyat: ayar.fiyat, kullanimAjanda: ayar.kullanimAjanda, kullanimBaski: ayar.kullanimBaski },
+      ayar: { otomatik: ayar.otomatik, fiyat: ayar.fiyat, kullanimAjanda: ayar.kullanimAjanda, kullanimBaski: ayar.kullanimBaski, kullanimKit: ayar.kullanimKit },
       parcaSay: PARCALAR.length, urunler: URUNLER,
       setler: setler.filter((s) => ['hazir', 'bitti'].includes(s.status) && s.result.adet >= 6).map((s) => ({ id: s.id, ad: s.result.ad, no: s.result.numara || '', yapildi: yapilan.has(s.id) })),
       paketler: liste, buyukHazir: buyukIcinBos(paketler).length,
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
       case 'ayar': {
         const yama: any = {};
         if (typeof g.otomatik === 'boolean') yama.otomatik = g.otomatik;
-        for (const k of ['kullanimAjanda', 'kullanimBaski'] as const) if (typeof g[k] === 'string') yama[k] = g[k].slice(0, 2500);
+        for (const k of ['kullanimAjanda', 'kullanimBaski', 'kullanimKit'] as const) if (typeof g[k] === 'string') yama[k] = g[k].slice(0, 2500);
         if (g.fiyat && typeof g.fiyat === 'object') {
           const f: any = { ...(await pAyarOku()).fiyat };
           for (const u of ['ajanda', 'okuma', 'kit', 'paket', 'buyuk']) if (g.fiyat[u] !== undefined) {
@@ -105,6 +105,10 @@ export async function POST(req: Request) {
         await pAyarYaz(yama);
         return NextResponse.json({ ok: true });
       }
+      case 'kilavuz':
+        if (!paketMi(g.id)) return hata('Paket yok');
+        if (!(await kilavuzHazirla(g.id, Date.now() + 120000))) return hata('Once Ayarlar bolumunde "Nasil kullanilir" yazisini kaydet');
+        return NextResponse.json({ ok: true });
       case 'bagla':
         return NextResponse.json({ url: await etsyIzinAdresi(2) });
       case 'baglanti': {

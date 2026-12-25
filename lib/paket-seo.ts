@@ -72,7 +72,7 @@ export async function yazilariYaz(tema: string, konu: string, yil: number, urunl
   return o;
 }
 
-export interface Bilgi { yil: number; yil2: number | null; tarihli2: number; tarihli: number; tarihsiz: number; cikartma: number }
+export interface Bilgi { yil: number; yil2: number | null; tarihli2: number; tarihli: number; tarihsiz: number; cikartma: number; kilavuz: boolean }
 
 const AJ = (b: Bilgi) => [
   '• ' + b.yil + ' planner, ' + b.tarihli + ' linked pages, in Sunday start and Monday start',
@@ -90,11 +90,12 @@ export function aciklama(urun: Urun, y: Yazi, b: Bilgi, kullanim: string, temala
   const bol = (t: string, l: string[]) => (l.length ? '\n\n' + t + '\n' + l.join('\n') : '');
   const ajandali = urun === 'ajanda' || urun === 'paket' || urun === 'buyuk';
   let s = y.giris;
-  if (urun === 'ajanda') s += bol('WHAT YOU GET', [...AJ(b), ...(b.yil2 ? ['• Monday start planners are inside Monday-start.zip'] : [])]) + bol('INSIDE EACH PLANNER', ICINDE);
-  if (urun === 'okuma') s += bol('WHAT YOU GET', OK) + bol('GOOD TO KNOW', ['• Looks best on thick card stock', '• Print at 100% size']);
-  if (urun === 'kit') s += bol('WHAT YOU GET', KI) + bol('GOOD FOR', ['• Junk journals, scrapbooks, planners', '• Gift tags and small notes']);
-  if (urun === 'paket') s += bol('1. DIGITAL PLANNER', [...AJ(b), b.yil2 ? '• Monday start planners and stickers are in one zip, the reading set and journal kit in another' : '• Monday start planners and stickers are inside Extras.zip']) + bol('2. READING SET', OK) + bol('3. JOURNAL KIT', KI) + bol('INSIDE EACH PLANNER', ICINDE);
-  if (urun === 'buyuk') s += bol('3 THEMES', temalar.map((t) => '• ' + t)) + bol('EACH THEME HAS A PLANNER', AJ(b)) + bol('A READING SET', OK) + bol('AND A JOURNAL KIT', KI);
+  const K = b.kilavuz ? ['• How to use guide (PDF)'] : [];
+  if (urun === 'ajanda') s += bol('WHAT YOU GET', [...AJ(b), ...K, ...(b.kilavuz ? ['• Monday start planners and stickers are together in one zip'] : b.yil2 ? ['• Monday start planners are inside Monday-start.zip'] : [])]) + bol('INSIDE EACH PLANNER', ICINDE);
+  if (urun === 'okuma') s += bol('WHAT YOU GET', [...OK, ...K]) + bol('GOOD TO KNOW', ['• Looks best on thick card stock', '• Print at 100% size']);
+  if (urun === 'kit') s += bol('WHAT YOU GET', [...KI, ...K]) + bol('GOOD FOR', ['• Junk journals, scrapbooks, planners', '• Gift tags and small notes']);
+  if (urun === 'paket') s += bol('1. DIGITAL PLANNER', [...AJ(b), ...K, b.kilavuz ? (b.yil2 ? '• ' + b.yil2 + ' and Monday start planners are in one zip, prints and stickers in another' : '• Monday start planners are in one zip, prints and stickers in another') : b.yil2 ? '• Monday start planners and stickers are in one zip, the reading set and journal kit in another' : '• Monday start planners and stickers are inside Extras.zip']) + bol('2. READING SET', OK) + bol('3. JOURNAL KIT', KI) + bol('INSIDE EACH PLANNER', ICINDE);
+  if (urun === 'buyuk') s += bol('3 THEMES', temalar.map((t) => '• ' + t)) + bol('EACH THEME HAS A PLANNER', [...AJ(b), ...K]) + bol('A READING SET', OK) + bol('AND A JOURNAL KIT', KI);
   if (ajandali) s += bol('WORKS WITH', UYUM);
   if (kullanim.trim()) s += '\n\nHOW TO USE\n' + kullanim.trim();
   s += bol('PLEASE NOTE', [
