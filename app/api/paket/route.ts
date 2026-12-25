@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { yetkiHatasi } from '@/lib/uret-yetki';
+import { etsyIzinAdresi } from '@/lib/etsy-baglan';
 import { setleriOku } from '@/lib/uret';
 import { getEtsyApiKeyHeader, getEtsyShopId, getValidEtsyToken } from '@/lib/etsy-auth';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -104,6 +105,8 @@ export async function POST(req: Request) {
         await pAyarYaz(yama);
         return NextResponse.json({ ok: true });
       }
+      case 'bagla':
+        return NextResponse.json({ url: await etsyIzinAdresi(2) });
       case 'baglanti': {
         // Ikinci dukkan bagli mi, dogru dukkan mi, kategoriler bulunuyor mu
         const token = await getValidEtsyToken('shop2');

@@ -93,13 +93,25 @@ export default function PaketSayfasi() {
   }
 
   const bosSet = v.setler.filter((s: any) => !s.yapildi);
+  // Etsy izni dolduysa ham hata yerine tek dugme goster
+  const izinMi = (m: any) => /Token refresh failed|not connected|Re-authorize|invalid_grant/i.test(String(m || ''));
+  const temizHata = (m: any) => (izinMi(m) ? 'İkinci dükkânın Etsy izni dolmuş, yukarıdan yeniden bağla' : m);
+  const kopuk = izinMi(mesaj) || v.paketler.some((p: any) => p.status === 'hazir' && izinMi(p.error));
+  const bagla = () => yap('bagla', { is: 'bagla' }, (d) => { window.location.href = d.url; });
   const eskiDakika = (p: any) => (Date.now() - new Date(p.updatedAt).getTime()) / 60000;
 
   return (
     <div style={{ padding: 12, maxWidth: 900, margin: '0 auto', fontFamily: 'system-ui, sans-serif', color: '#1c1613' }}>
       <h1 style={{ fontSize: 24, margin: '6px 4px 4px' }}>Ajanda paketleri</h1>
       <p style={{ margin: '0 4px 14px', color: '#666', fontSize: 14 }}>Bir çizim setinden ajanda, okuma seti, süsleme kiti ve üçlü paket. Taslaklar ikinci dükkânda açılır, sen yayınlarsın.</p>
-      {mesaj && <div role="status" style={{ ...kart, background: '#fff7d6' }}>{mesaj}</div>}
+      {mesaj && !izinMi(mesaj) && <div role="status" style={{ ...kart, background: '#fff7d6' }}>{mesaj}</div>}
+      {kopuk && (
+        <div role="status" style={{ ...kart, background: '#fff0fa', border: '2px solid ' + PEMBE }}>
+          <b>İkinci dükkânın Etsy izni dolmuş</b>
+          <p style={{ fontSize: 14, margin: '6px 0 12px' }}>Bu tarayıcıda Etsy’ye <b>SuzyLineArtStudio</b> hesabıyla gir, sonra düğmeye bas ve Etsy sayfasında izin ver. Dönünce “Etsy taslağını aç”a yeniden bas.</p>
+          <button style={{ ...dugme(PEMBE, '#0b0b0b'), width: '100%' }} disabled={!!is} onClick={bagla}>{is === 'bagla' ? 'Etsy açılıyor…' : 'İkinci dükkânı bağla'}</button>
+        </div>
+      )}
 
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>Yeni paket</h2>
@@ -133,7 +145,7 @@ export default function PaketSayfasi() {
               <button onClick={() => { setAcik(acik === p.id ? '' : p.id); setSec(null); setBuyutulen(''); }} aria-expanded={acik === p.id} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '14px 0', fontSize: 15, color: 'inherit' }}>
                 <b>{p.no ? p.no + ' · ' : ''}{p.tip === 'buyuk' ? p.ad : p.tema?.ad || p.ad}</b>
                 <div style={{ fontSize: 13, color: ['hata', 'uygunsuz'].includes(p.status) ? '#b00' : '#666', marginTop: 3 }}>
-                  {DURUM[p.status] || p.status}{p.status === 'yapiliyor' && acik === p.id && p.tip !== 'buyuk' ? ' · ' + biten + '/' + v.parcaSay : ''}{p.error ? ': ' + p.error : ''}{p.status === 'uygunsuz' && p.neden ? ': ' + p.neden : ''}
+                  {DURUM[p.status] || p.status}{p.status === 'yapiliyor' && acik === p.id && p.tip !== 'buyuk' ? ' · ' + biten + '/' + v.parcaSay : ''}{p.error ? ': ' + temizHata(p.error) : ''}{p.status === 'uygunsuz' && p.neden ? ': ' + p.neden : ''}
                 </div>
               </button>
               {acik === p.id && (
@@ -156,7 +168,7 @@ export default function PaketSayfasi() {
                   )}
                   {Object.entries(p.parca).some(([, x]: any) => x.status === 'hata') && (
                     <ul style={{ fontSize: 13, color: '#b00', paddingLeft: 18 }}>
-                      {Object.entries(p.parca).filter(([, x]: any) => x.status === 'hata').map(([k, x]: any) => <li key={k}>{PARCA[k] || URUN[k.replace('taslak_', '')] || k}: {x.error}</li>)}
+                      {Object.entries(p.parca).filter(([, x]: any) => x.status === 'hata').map(([k, x]: any) => <li key={k}>{PARCA[k] || URUN[k.replace('taslak_', '')] || k}: {temizHata(x.error)}</li>)}
                     </ul>
                   )}
                   {taslaklar.length > 0 && (
@@ -223,7 +235,8 @@ export default function PaketSayfasi() {
 
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>Ayarlar</h2>
-        <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('bag', { is: 'baglanti' }, setBag)}>{is === 'bag' ? 'Bakılıyor…' : 'İkinci dükkân bağlantısını dene'}</button>
+        <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('bag', { is: 'baglanti' }, setBag)}>{is === 'bag' ? 'Bakılıyor…' : 'İkinci dükkân bağlantısını dene'}</button>{' '}
+        <button style={dugme('#eee', '#222')} disabled={!!is} onClick={bagla}>Yeniden bağla</button>
         {bag && (
           <div style={{ background: '#eef8f0', borderRadius: 10, padding: 12, marginTop: 10, fontSize: 14 }}>
             Bağlı dükkân: <b>{bag.dukkan}</b> · {bag.para}

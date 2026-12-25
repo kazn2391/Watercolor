@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getValidEtsyToken } from '@/lib/etsy-auth';
 import { setleriOku } from '@/lib/uret';
 import { buyukAc, buyukIcinBos, pAyarOku, paketAc, paketYurut, paketleriOku, taslakBasla, taslaklariAc } from '@/lib/paket';
 
@@ -12,6 +13,8 @@ export const maxDuration = 300;
 export async function GET(req: Request, { params }: { params: { is: string } }) {
   const gizli = process.env.CRON_SECRET;
   if (!gizli || req.headers.get('authorization') !== 'Bearer ' + gizli) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // Etsy izni kullanilmazsa 90 gunde biter: her gun tazelenir (otomatik kapaliyken de)
+  if (params.is === 'yap') await getValidEtsyToken('shop2').catch((e) => console.error('[paket] shop2 izni', e.message));
   try {
     if (!(await pAyarOku()).otomatik) return NextResponse.json({ atlandi: 'otomatik kapali' });
     const paketler = await paketleriOku(100);
