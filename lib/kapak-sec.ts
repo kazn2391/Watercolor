@@ -13,7 +13,7 @@ const HUCRE = 320;
 const SUTUN = 6;
 
 /** Butun resimleri numarali tek sayfada Claude'a gosterir, kapaga girecekleri sectirir. */
-export async function kapakIcinSec(resimler: Buffer[], konu: string = ''): Promise<KapakSecim> {
+export async function kapakIcinSec(resimler: Buffer[], konu: string = '', ek: string = ''): Promise<KapakSecim> {
   const n = resimler.length;
   const yedek: KapakSecim = {
     sira: resimler.map((_, i) => i).slice(0, 5),
@@ -48,6 +48,7 @@ export async function kapakIcinSec(resimler: Buffer[], konu: string = ''): Promi
       'They are numbered 1 to ' + n + ', left to right, top to bottom, ' + SUTUN + ' per row.\n' +
       'Pick up to 5 DIFFERENT images for a scroll-stopping shop cover: clean, cute, no drawing errors, strong eye contact or a funny expression. ' +
       'The LAST one becomes a giant close-up, so it must have the most striking big face near the top of the picture.\n' +
+      (ek ? ek + '\n' : '') +
       'Also write the cover title as two short lines of plain English (line1: 1-2 words, max 13 letters, the subject; line2: 1-2 words, max 13 letters). No brand names, no trademarks, no numbers.\n' +
       'Also list images with clear defects: extra or missing limbs, broken faces, unreadable fake text, objects floating without sense, jam or paint that looks like blood.\n' +
       'Answer with JSON only: {"pick":[n,n,n,n,n],"line1":"","line2":"","defects":[n]}';
@@ -70,6 +71,7 @@ export async function kapakIcinSec(resimler: Buffer[], konu: string = ''): Promi
       satir1: String(j.line1 || '').slice(0, 18),
       satir2: String(j.line2 || '').slice(0, 18),
       kusurlu,
+      ...(ek && sira.length === 0 ? { uyari: 'Kapaga uygun resim bulunamadi' } : {}),
     };
   } catch (e: any) {
     // Secim olmazsa kapak yine de yapilsin: ilk 5 resim, ama nedeni gorunsun

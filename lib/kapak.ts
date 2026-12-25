@@ -19,7 +19,7 @@ export interface KapakGirdi {
   resimler: Buffer[]; // en fazla 5 tane; SONUNCUSU dev karakter olur
   satir1: string;
   satir2: string;
-  adet: number;
+  adet: number | string; // bos: sayi yazilmaz
   format: 'PNG' | 'JPG';
   marka?: string;
 }
@@ -206,6 +206,33 @@ export function sigdir(t: string, enBuyuk: number, enGenis: number): number {
   return Math.min(enBuyuk, enGenis / (g + 0.22));
 }
 
+/** Neon yazi kutulari: iki kapak duzeni de aynisini kullanir. */
+function yaziSvg(g: KapakGirdi, s1: string, s2: string, b1: number, b2: number, b3: number, yaziUst: number): Buffer {
+  let y = yaziUst;
+  const k1 = kutu(s1, 1500, y, b1, PEMBE, SIYAH, -1);
+  y += k1.kh - 4;
+  let yazilar = k1.svg;
+  if (s2) {
+    const k2 = kutu(s2, 1500, y, b2, PEMBE, '#ffffff', -1);
+    yazilar += k2.svg;
+    y += k2.kh + 14;
+  }
+  const t3 = (g.adet ? g.adet + ' ' : '') + g.format;
+  const t4 = 'COMMERCIAL USE';
+  const g3 = genislik(t3) * b3 + b3 * 0.22;
+  const b4 = 150;
+  const g4 = genislik(t4) * b4 + b4 * 0.22;
+  const bas = 1500 - (g3 + g4 + 40) / 2;
+  yazilar += kutu(t3, bas + g3 / 2, y, b3, YESIL, SIYAH, -1).svg;
+  yazilar += kutu(t4, bas + g3 + 40 + g4 / 2, y + 22, b4, YESIL, SIYAH, -1).svg;
+  const marka = temizle(g.marka || 'SuzyFlowArt');
+  yazilar += kutu(marka, 1500, 2855, 120, SIYAH, '#ffffff', 0).svg;
+
+  return Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + BOY + '" height="' + BOY + '">' + yazilar + '</svg>'
+  );
+}
+
 export async function kapakYap(g: KapakGirdi): Promise<Buffer> {
   const kesikler: Kesik[] = [];
   for (const b of g.resimler.slice(0, 5)) {
@@ -274,32 +301,58 @@ export async function kapakYap(g: KapakGirdi): Promise<Buffer> {
   }
   await koy(dev, devX, yaziAlt + 45, Math.max(devG, 0));
 
-  // --- yazilar ---
-  let y = yaziUst;
-  const k1 = kutu(s1, 1500, y, b1, PEMBE, SIYAH, -1);
-  y += k1.kh - 4;
-  let yazilar = k1.svg;
-  if (s2) {
-    const k2 = kutu(s2, 1500, y, b2, PEMBE, '#ffffff', -1);
-    yazilar += k2.svg;
-    y += k2.kh + 14;
+  parcalar.push({ input: yaziSvg(g, s1, s2, b1, b2, b3, yaziUst), left: 0, top: 0 });
+
+  return sharp({ create: { width: BOY, height: BOY, channels: 3, background: '#ffffff' } })
+    .composite(parcalar)
+    .withMetadata({ density: 300 })
+    .jpeg({ quality: 93, chromaSubsampling: '4:4:4' })
+    .toBuffer();
+}
+
+/**
+ * Zemini dolu (tam sayfa) resimler icin kapak: karakterler kesilemez, bu yuzden
+ * bes resim bitisik kareler halinde durur, neon yazi ortadan gecer.
+ */
+export async function kapakDolu(g: KapakGirdi): Promise<Buffer> {
+  const r = g.resimler.slice(0, 5);
+  if (r.length < 3) throw new Error('Kapak icin en az 3 resim gerekli');
+  const s1 = temizle(g.satir1.toUpperCase()) || 'CLIPART';
+  const s2 = temizle(g.satir2.toUpperCase());
+  const b1 = sigdir(s1, 430, 2620);
+  const b2 = s2 ? sigdir(s2, Math.min(310, b1 * 0.85), 2200) : 0;
+  const b3 = 225;
+  const yuk = b1 * 0.94 + (s2 ? b2 * 0.9 : 0) + b3 * 0.94;
+  const A = 26;
+  const orta = 1330;
+  // Son resim en buyuk karede durur
+  const buyuk = r[r.length - 1];
+  const oteki = r.slice(0, -1);
+  const alt = oteki.length >= 3 ? oteki.pop()! : null;
+  const uw = Math.floor((BOY - A * (oteki.length - 1)) / oteki.length);
+  const kare: [Buffer, number, number, number, number][] = oteki.map((b, i) => [b, i * (uw + A), 0, i === oteki.length - 1 ? BOY - i * (uw + A) : uw, orta]);
+  const y2 = orta + A;
+  if (alt) kare.push([alt, 0, y2, 1260, BOY - y2], [buyuk, 1260 + A, y2, BOY - 1260 - A, BOY - y2]);
+  else kare.push([buyuk, 0, y2, BOY, BOY - y2]);
+  const parcalar: sharp.OverlayOptions[] = [];
+  for (const [b, x, y, w, h] of kare) {
+    const m = await sharp(b).metadata();
+    const oran = (m.width || 1) / (m.height || 1);
+    // Yuzler genelde ustte: dikine kirpilacaksa ustten yakin tut
+    const rw = oran > w / h ? Math.ceil(h * oran) : w;
+    const rh = oran > w / h ? h : Math.ceil(w / oran);
+    parcalar.push({
+      input: await sharp(b)
+        .flatten({ background: '#ffffff' })
+        .resize(rw, rh, { fit: 'fill' })
+        .extract({ left: Math.floor((rw - w) / 2), top: Math.floor((rh - h) * 0.22), width: w, height: h })
+        .png({ compressionLevel: 1 })
+        .toBuffer(),
+      left: x,
+      top: y,
+    });
   }
-  const t3 = g.adet + ' ' + g.format;
-  const t4 = 'COMMERCIAL USE';
-  const g3 = genislik(t3) * b3 + b3 * 0.22;
-  const b4 = 150;
-  const g4 = genislik(t4) * b4 + b4 * 0.22;
-  const bas = 1500 - (g3 + g4 + 40) / 2;
-  yazilar += kutu(t3, bas + g3 / 2, y, b3, YESIL, SIYAH, -1).svg;
-  yazilar += kutu(t4, bas + g3 + 40 + g4 / 2, y + 22, b4, YESIL, SIYAH, -1).svg;
-  const marka = temizle(g.marka || 'SuzyFlowArt');
-  yazilar += kutu(marka, 1500, 2855, 120, SIYAH, '#ffffff', 0).svg;
-
-  const svg = Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="' + BOY + '" height="' + BOY + '">' + yazilar + '</svg>'
-  );
-  parcalar.push({ input: svg, left: 0, top: 0 });
-
+  parcalar.push({ input: yaziSvg(g, s1, s2, b1, b2, b3, orta + A / 2 - yuk / 2), left: 0, top: 0 });
   return sharp({ create: { width: BOY, height: BOY, channels: 3, background: '#ffffff' } })
     .composite(parcalar)
     .withMetadata({ density: 300 })

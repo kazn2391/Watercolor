@@ -40,6 +40,12 @@ export default function AdminHome() {
       desc: 'Drive klasoru > listing. Neon kapak, PNG ve upscale secenekleriyle.',
     },
     {
+      href: '/admin/kapak',
+      icon: '🖼️',
+      title: 'Kapak Yenile',
+      desc: 'Etsy linklerini yapistir > yeni neon kapak > begenirsen Etsy de degissin.',
+    },
+    {
       href: '/admin/doctor',
       icon: '🩺',
       title: 'Listing Doctor',
