@@ -13,7 +13,7 @@ const YEDEK: Record<Urun, string[]> = {
   paket: ['planner bundle', 'digital planner', 'goodnotes planner', 'undated planner', 'printable bookmarks', 'junk journal kit', 'planner stickers', 'ipad planner', 'cozy planner', 'journal kit', 'reading log', 'cute planner', 'digital bundle'],
   buyuk: ['planner bundle', 'mega bundle', 'digital planner', 'goodnotes planner', 'undated planner', 'printable bookmarks', 'junk journal kit', 'planner stickers', 'ipad planner', 'cozy planner', 'journal bundle', 'cute planner', 'digital bundle'],
 };
-const BASLIK: Record<Urun, (t: string, y: number) => string> = {
+const BASLIK: Record<Urun, (t: string, y: string) => string> = {
   ajanda: (t, y) => t + ' Digital Planner ' + y + ' and Undated, Hyperlinked iPad and Android Planner',
   okuma: (t) => t + ' Printable Bookmarks, Book Labels and Reading Log Set',
   kit: (t) => t + ' Junk Journal Kit, Printable Papers, Tags and Journal Cards',
@@ -32,16 +32,16 @@ export function etiketTemizle(gelen: any, urun: Urun): string[] {
   }
   return o;
 }
-export function baslikTemizle(gelen: any, urun: Urun, tema: string, yil: number): string {
+export function baslikTemizle(gelen: any, urun: Urun, tema: string, yil: string): string {
   // Etsy baslikta %, :, & isaretlerinden en cok birer tane kabul eder; hic kullanmiyoruz
   let b = String(gelen || '').replace(/[&]/g, 'and').replace(/[^\w ,.'()+/|-]/g, ' ').replace(/\s+/g, ' ').trim();
   if (b.length < 25 || b.length > 140 || ABARTI.test(b) || yasakMi(b)) b = BASLIK[urun](tema, yil);
   return b.slice(0, 140).replace(/[\s,|-]+$/, '');
 }
 
-export async function yazilariYaz(tema: string, konu: string, yil: number, urunler: Urun[], alicilar = ''): Promise<Record<string, Yazi>> {
+export async function yazilariYaz(tema: string, konu: string, yil: number, urunler: Urun[], yil2: number | null = null, alicilar = ''): Promise<Record<string, Yazi>> {
   const ne: Record<Urun, string> = {
-    ajanda: 'digital planner PDF for iPad and Android tablets: ' + yil + ' dated and undated (any year) versions, Sunday and Monday start, hyperlinked year, month, week and day pages, habit tracker, reading log, bonus PNG stickers',
+    ajanda: 'digital planner PDF for iPad and Android tablets: ' + yil + (yil2 ? ' and ' + yil2 : '') + ' dated and undated (any year) versions, Sunday and Monday start, hyperlinked year, month, week and day pages, habit tracker, reading log, bonus PNG stickers',
     okuma: 'printable PDF: 10 bookmarks, 4 book labels, 1 reading log',
     kit: 'printable PDF junk journal kit: 4 pattern papers, 10 tags, 9 lined journal cards',
     paket: '3 in 1 bundle: the digital planner, the printable reading set and the printable journal kit in one matching theme',
@@ -67,15 +67,16 @@ export async function yazilariYaz(tema: string, konu: string, yil: number, urunl
     const x = (j.urunler && j.urunler[u]) || {};
     let g = String(x.giris || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (g.length < 20 || ABARTI.test(g) || yasakMi(g)) g = 'A cozy ' + tema + ' set with soft, playful illustrations on every page. Made for anyone who likes a little cuteness with their plans.';
-    o[u] = { baslik: baslikTemizle(x.baslik, u, tema, yil), etiketler: etiketTemizle(x.etiketler, u), giris: g, alt: String(x.alt || tema + ' digital product preview').replace(/["<>]/g, '').slice(0, 120) };
+    o[u] = { baslik: baslikTemizle(x.baslik, u, tema, yil2 ? yil + ' ' + yil2 : String(yil)), etiketler: etiketTemizle([...(yil2 && u !== 'okuma' && u !== 'kit' ? [yil + ' ' + yil2 + ' planner'] : []), ...(Array.isArray(x.etiketler) ? x.etiketler : [])], u), giris: g, alt: String(x.alt || tema + ' digital product preview').replace(/["<>]/g, '').slice(0, 120) };
   }
   return o;
 }
 
-export interface Bilgi { yil: number; tarihli: number; tarihsiz: number; cikartma: number }
+export interface Bilgi { yil: number; yil2: number | null; tarihli2: number; tarihli: number; tarihsiz: number; cikartma: number }
 
 const AJ = (b: Bilgi) => [
   '• ' + b.yil + ' planner, ' + b.tarihli + ' linked pages, in Sunday start and Monday start',
+  ...(b.yil2 ? ['• ' + b.yil2 + ' planner, ' + b.tarihli2 + ' linked pages, in Sunday start and Monday start'] : []),
   '• Any Year planner (undated), ' + b.tarihsiz + ' linked pages, in Sunday start and Monday start',
   '• ' + b.cikartma + ' PNG stickers with transparent backgrounds',
 ];
@@ -89,10 +90,10 @@ export function aciklama(urun: Urun, y: Yazi, b: Bilgi, kullanim: string, temala
   const bol = (t: string, l: string[]) => (l.length ? '\n\n' + t + '\n' + l.join('\n') : '');
   const ajandali = urun === 'ajanda' || urun === 'paket' || urun === 'buyuk';
   let s = y.giris;
-  if (urun === 'ajanda') s += bol('WHAT YOU GET', AJ(b)) + bol('INSIDE EACH PLANNER', ICINDE);
+  if (urun === 'ajanda') s += bol('WHAT YOU GET', [...AJ(b), ...(b.yil2 ? ['• Monday start planners are inside Monday-start.zip'] : [])]) + bol('INSIDE EACH PLANNER', ICINDE);
   if (urun === 'okuma') s += bol('WHAT YOU GET', OK) + bol('GOOD TO KNOW', ['• Looks best on thick card stock', '• Print at 100% size']);
   if (urun === 'kit') s += bol('WHAT YOU GET', KI) + bol('GOOD FOR', ['• Junk journals, scrapbooks, planners', '• Gift tags and small notes']);
-  if (urun === 'paket') s += bol('1. DIGITAL PLANNER', [...AJ(b), '• Monday start planners and stickers are inside Extras.zip']) + bol('2. READING SET', OK) + bol('3. JOURNAL KIT', KI) + bol('INSIDE EACH PLANNER', ICINDE);
+  if (urun === 'paket') s += bol('1. DIGITAL PLANNER', [...AJ(b), b.yil2 ? '• Monday start planners and stickers are in one zip, the reading set and journal kit in another' : '• Monday start planners and stickers are inside Extras.zip']) + bol('2. READING SET', OK) + bol('3. JOURNAL KIT', KI) + bol('INSIDE EACH PLANNER', ICINDE);
   if (urun === 'buyuk') s += bol('3 THEMES', temalar.map((t) => '• ' + t)) + bol('EACH THEME HAS A PLANNER', AJ(b)) + bol('A READING SET', OK) + bol('AND A JOURNAL KIT', KI);
   if (ajandali) s += bol('WORKS WITH', UYUM);
   if (kullanim.trim()) s += '\n\nHOW TO USE\n' + kullanim.trim();

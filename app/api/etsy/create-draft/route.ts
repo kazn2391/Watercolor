@@ -606,7 +606,7 @@ export async function POST(req: Request) {
         log('[' + elapsed() + '] Neon kapak yapildi: ' + (kapakSatir1 || secim.satir1));
         try {
           const kk = await oauthCreateOrGetSubfolder(folder.folderId, 'Mockup');
-          await oauthUploadFileToDrive(kk, 'kapak.jpg', kapakBuf, 'image/jpeg');
+          await oauthUploadFileToDrive(kk, 'cover.jpg', kapakBuf, 'image/jpeg');
           log('[' + elapsed() + '] Kapak Drive Mockup klasorune kondu');
         } catch (e: any) {
           log('Kapak Drive HATASI: ' + (e.message || 'bilinmeyen').slice(0, 150));

@@ -423,10 +423,16 @@ async function copeAt(...idler: (string | undefined)[]) {
 const dosyaAdi = (no: number) => 'design-' + String(no).padStart(2, '0') + '.jpg';
 
 // ---------------------------------------------------------------- 4) Drive + kapak
+/** Drive'da gorunen ad: panelde ad Turkce, Drive'da kapak yazisindaki Ingilizce ad. */
+export function ingilizceAd(set: any): string {
+  const a = [set.konu?.satir1, set.konu?.satir2].filter(Boolean).join(' ').replace(/[^A-Za-z0-9 '-]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return a ? a.replace(/(^|[ -])[a-z]/g, (x) => x.toUpperCase()) : 'Clipart Set';
+}
+
 async function kokKlasor(): Promise<string> {
   const a = await ayarOku();
   if (a.kokId && (await oauthKlasorVarMi(a.kokId))) return a.kokId;
-  const id = await oauthKlasorAc('SuzyFlowArt Otomatik Setler');
+  const id = await oauthKlasorAc('SuzyFlowArt Auto Sets');
   await oauthKlasorPaylas(id);
   await ayarYaz({ kokId: id });
   return id;
@@ -485,7 +491,7 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
           console.error('[uret] yer', e);
         }
       }
-      if (!set.klasorId) set.klasorId = await oauthKlasorAc(set.ad, await kokKlasor());
+      if (!set.klasorId) set.klasorId = await oauthKlasorAc(ingilizceAd(set), await kokKlasor());
       await satirYaz(setId, 'kapak', set);
     }
 
@@ -516,8 +522,8 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
       set.kusurlu = secim.kusurlu.map((i) => iyi[i].result.no);
       set.ayrildi = true;
       if (iyi.some((x) => x.result.yedek) && !set.yedekKlasorId) {
-        const yk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Yedekler');
-        set.yedekKlasorId = await oauthKlasorAc((set.numara ? set.numara + ' - ' : '') + set.ad, yk);
+        const yk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Spare Images');
+        set.yedekKlasorId = await oauthKlasorAc((set.numara ? set.numara + ' - ' : '') + ingilizceAd(set), yk);
       }
       for (const x of iyi) await satirYaz(x.id, 'tamam', x.result);
       await satirYaz(setId, 'kapak', set);
@@ -552,8 +558,8 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
       format: a.png ? 'PNG' : 'JPG',
     });
     // Ayri klasor: kapak urun resmi sayilmasin, PNG'ye cevrilmesin, sayiyi 31 yapmasin
-    const kk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Kapaklar');
-    const yeni = await oauthUploadFileToDrive(kk, set.ad + ' - kapak.jpg', kapak, 'image/jpeg');
+    const kk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Covers');
+    const yeni = await oauthUploadFileToDrive(kk, (set.numara ? set.numara + ' - ' : '') + ingilizceAd(set) + ' - cover.jpg', kapak, 'image/jpeg');
     if (set.kapakId) { try { await oauthDeleteFile(set.kapakId); } catch (e) {} }
     set.kapakId = yeni;
     set.kapakSira = sira.map((i) => iyi[i].result.no);

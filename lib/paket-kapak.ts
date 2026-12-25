@@ -40,6 +40,8 @@ async function karakterler(m: Malzeme): Promise<(i: number, x: number, alt: numb
   };
 }
 
+export const yilYazi = (yil: number, yil2: number | null) => yil + (yil2 ? ' + ' + yil2 : '') + ' + Any Year';
+
 /** Istenen ajanda sayfalarini resim olarak cizer. */
 export async function ajandaSayfalari(m: Malzeme, yil: number | null, anahtar: string[], olcek: number): Promise<Record<string, Buffer>> {
   const J = await Promise.all(m.cizim.map((g) => zeminli(g)));
@@ -71,17 +73,19 @@ function listePano(m: Malzeme, baslik: string, maddeler: string[], renk: string,
 /** Resimleri sirayla cizer: hepsi birden sunucu bellegini doldurur. */
 async function sirala(l: (() => Promise<Buffer>)[]): Promise<Buffer[]> { const o: Buffer[] = []; for (const f of l) o.push(await f()); return o; }
 
-export async function ajandaGorselleri(m: Malzeme, yil: number, sayfaSay: number): Promise<Buffer[]> {
+export async function ajandaGorselleri(m: Malzeme, yil: number, sayfaSay: number, yil2: number | null = null): Promise<Buffer[]> {
   const { r, g } = m.tema;
   const d = await ajandaSayfalari(m, yil, ['m0', 'm2', 'd2_16', 'w11', 'h2', 'r0', 'yil', 'kapak'], 1.6);
   const u = await ajandaSayfalari(m, null, ['m0', 'kapak'], 1.6);
+  const z = yil2 ? (await ajandaSayfalari(m, yil2, ['kapak'], 1.6)).kapak : null;
+  const yillar = yilYazi(yil, yil2);
   const ch = await karakterler(m);
   const cik = await Promise.all(m.cizim.slice(0, 9).map((c) => cikartma(c, 640)));
-  const b1 = bas(yil + ' + Any Year', 100, 270, g), b2 = bas(m.tema.ad, b1.alt - 6, 330, r), b3 = bas('Digital Planner', b2.alt + 4, 210, YESIL, SIYAH);
+  const b1 = bas(yillar, 100, 270, g), b2 = bas(m.tema.ad, b1.alt - 6, 330, r), b3 = bas('Digital Planner', b2.alt + 4, 210, YESIL, SIYAH);
   const kapak = () => jpg(b1.svg + b2.svg + b3.svg +
     tablet(U(u.m0), 60, 1180, 1250, -7) + tablet(U(d.d2_16), 1690, 1180, 1250, 7) + tablet(U(d.m0), 660, 1240, 1680) +
     ch(0, -20, 2930, 900, 800, 'sol') + ch(1, 2120, 2930, 900, 800, 'sag') +
-    bas(sayfaSay + ' linked pages', 2630, 150, SIYAH, '#fff', -1, 1500, 1160).svg + bas('iPad + Android', 2800, 110, YESIL, SIYAH, -1, 1500, 1100).svg);
+    bas(sayfaSay.toLocaleString('en-US') + ' linked pages', 2630, 150, SIYAH, '#fff', -1, 1500, 1160).svg + bas('iPad + Android', 2800, 110, YESIL, SIYAH, -1, 1500, 1100).svg);
   const tek = (b: string, alt: string, p: Buffer, renk: string, i: number) =>
     pano(m, b, alt, tablet(U(p), 230, 780, 2540) + ch(i, 60, 2960, 560, 520, 'sol'), renk);
   return sirala([
@@ -90,7 +94,9 @@ export async function ajandaGorselleri(m: Malzeme, yil: number, sayfaSay: number
     () => tek('One page per day', 'Schedule, to do, top three, notes', d.d2_16, r, 3),
     () => tek('Weekly pages', 'Sunday start and Monday start both included', d.w11, g, 4),
     () => tek('Track your habits', 'One tracker for every month, plus a reading log', d.h2, r, 5),
-    () => pano(m, yil + ' + Any Year', 'Two planners: one dated, one you can reuse every year', tablet(U(d.kapak), 90, 860, 1560, -4) + tablet(U(u.kapak), 1350, 1380, 1560, 4), g),
+    () => z
+      ? pano(m, yillar, 'Three planners: two dated, one you can reuse every year', tablet(U(d.kapak), 70, 760, 1420, -4) + tablet(U(z), 1510, 1000, 1420, 4) + tablet(U(u.kapak), 700, 1790, 1420, -2), g)
+      : pano(m, yillar, 'Two planners: one dated, one you can reuse every year', tablet(U(d.kapak), 90, 860, 1560, -4) + tablet(U(u.kapak), 1350, 1380, 1560, 4), g),
     () => listePano(m, 'Works with', ['iPad: GoodNotes, Notability, Noteshelf', 'Android tablets: Samsung Notes, Xodo', 'Links not opening? Turn on reading mode: the book icon in Samsung Notes, read-only mode in GoodNotes', 'Not made for Kindle, reMarkable or small phone screens', 'Digital files only, nothing is shipped'], r, ch(6, 1150, 2920, 700, 640)),
     () => pano(m, 'Bonus stickers', cik.length + ' PNG stickers for your pages', cik.map((c, i) => { const b = kutula(c, 780, 640), sr = Math.min(3, cik.length - Math.floor(i / 3) * 3); return resimSvg(U(c.png), 200 + (3 - sr) * 450 + (i % 3) * 900 + (800 - b.w) / 2, 840 + Math.floor(i / 3) * 690 + (640 - b.h) / 2, b.w, b.h, (i % 2 ? 1 : -1) * 4); }).join(''), g),
   ]);

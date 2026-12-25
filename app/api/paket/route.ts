@@ -6,7 +6,7 @@ import { getEtsyApiKeyHeader, getEtsyShopId, getValidEtsyToken } from '@/lib/ets
 import { supabaseAdmin } from '@/lib/supabase';
 import {
   PARCALAR, URUNLER, buyukAc, buyukIcinBos, devamEt, kategoriler, pAyarOku, pAyarYaz, paketAc, paketMi, paketYurut, paketleriOku,
-  parcalariOku, resimAdres, secimDegistir, taslakBasla, taslaklariAc,
+  drivesiIngilizce, parcalariOku, resimAdres, secimDegistir, taslakBasla, taslaklariAc,
 } from '@/lib/paket';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   try {
     const acik = new URL(req.url).searchParams.get('paket');
     const [ayar, setler, paketler] = await Promise.all([pAyarOku(), setleriOku(30), paketleriOku(20)]);
+    waitUntil(drivesiIngilizce().catch((e) => console.error('[paket] adlar', e)));
     const yapilan = new Set(paketler.map((p) => p.result?.kaynak?.setId).filter(Boolean));
     const pr = paketMi(acik) ? await parcalariOku(acik) : {};
     const liste = paketler.map((s) => {

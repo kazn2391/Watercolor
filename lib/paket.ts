@@ -6,10 +6,10 @@ import { claudeJson } from './claude-json';
 import { harcamaYaz, RESIM_1024 } from './harcama';
 import { downloadDriveFile, extractFolderId, readDriveFolder } from './drive-reader';
 import { getDriveFolderName, serviceKlasorIci } from './drive-writer';
-import { oauthCreateOrGetSubfolder, oauthDeleteFile, oauthKlasorAc, oauthKlasorPaylas, oauthKlasorVarMi, oauthUploadFileToDrive } from './drive-oauth-writer';
+import { oauthAdDegistir, oauthAltKlasorAdi, oauthCreateOrGetSubfolder, oauthDeleteFile, oauthKlasorAc, oauthKlasorPaylas, oauthKlasorVarMi, oauthUploadFileToDrive } from './drive-oauth-writer';
 import { createDraftListing, kategoriBul, uploadListingFile, uploadListingImage, uploadListingVideo } from './etsy-listing';
 import { zeminiKes } from './kapak';
-import { durumKap, resimleriOku, satirOku, satirYaz, sirayla, yasakMi } from './uret';
+import { durumKap, ingilizceAd, resimleriOku, setleriOku, satirOku, satirYaz, sirayla, yasakMi } from './uret';
 import { imzaDogru, webhookImza } from './uret-yetki';
 import { PdfTuval, resimSvg, svgCiz, veri, yaziSvg, zeminli, type Gorsel, type Tema, MUREKKEP, ZEMIN } from './paket-tuval';
 import { ajandaCiz, ajandaYili, AH, AW } from './paket-ajanda';
@@ -281,11 +281,53 @@ async function motifCiz(tarif: string, murekkep: boolean): Promise<Gorsel | null
   }
 }
 
+const KOK_AD = 'Planner Bundles (Shop 2)';
+const CALISMA_AD = 'Covers and Working Files';
+const BUYUK_AD = 'Mega Bundles';
+
+/** Ilk surumde Turkce adla acilan klasor ve dosyalari bir kez Ingilizceye cevirir. Kimlik ve linkler degismez. */
+export async function drivesiIngilizce(): Promise<void> {
+  const a: any = await pAyarOku();
+  if (a.adIngilizce) return;
+  const is: [string, string][] = [];
+  const paketler = await paketleriOku(200);
+  if (paketler.some((x) => ['bak', 'yapiliyor'].includes(x.status) && Date.now() - new Date(x.updated_at).getTime() < 6 * 60000)) return; // is bitince
+  if (a.kokId) { is.push([a.kokId, KOK_AD]); await oauthAltKlasorAdi(a.kokId, 'Buyuk paketler', BUYUK_AD); }
+  for (const s of paketler) {
+    const p = s.result || {};
+    if (p.calismaId) is.push([p.calismaId, CALISMA_AD]);
+    (p.malzeme?.cizim || []).forEach((x: any, i: number) => is.push([x.id, 'art-' + (i + 1) + '.png']));
+    (p.malzeme?.motif || []).forEach((x: any, i: number) => is.push([x.id, 'motif-' + (i + 1) + '.png']));
+    const pr = await parcalariOku(s.id);
+    for (const [k, on] of [['gajanda', 'planner'], ['gokuma', 'reading'], ['gkit', 'journal'], ['gpaket', 'bundle']]) (pr[k]?.result?.gorsel || []).forEach((g: any, i: number) => is.push([g.id, on + '-' + (i + 1) + '.jpg']));
+    if (pr.video?.result?.video) is.push([pr.video.result.video.id, 'planner-video.mp4']);
+    const b = pr.bkapak?.result?.gorsel?.[0];
+    if (b) is.push([b.id, p.temalar.map((t: any) => t.ad.split(' ')[0]).join('-') + '-cover.jpg']);
+  }
+  const u = await satirOku('uret_ayar');
+  if (u?.result?.kokId) {
+    is.push([u.result.kokId, 'SuzyFlowArt Auto Sets']);
+    await oauthAltKlasorAdi(u.result.kokId, 'Yedekler', 'Spare Images');
+    await oauthAltKlasorAdi(u.result.kokId, 'Kapaklar', 'Covers');
+  }
+  for (const s of await setleriOku(200)) {
+    const r = s.result || {}, on = (r.numara ? r.numara + ' - ' : '') + ingilizceAd(r);
+    if (r.yedekKlasorId) is.push([r.yedekKlasorId, on]);
+    if (r.kapakId) is.push([r.kapakId, on + ' - cover.jpg']);
+    if (r.klasorId && !r.numara && s.status !== 'bitti') is.push([r.klasorId, ingilizceAd(r)]);
+  }
+  const hatalar = await sirayla(is, 6, async ([id, ad]) => {
+    try { await oauthAdDegistir(id, ad); } catch (e: any) { if ((e.code || e.status) !== 404) throw e; } // silinmis dosya
+  });
+  if (hatalar.length) throw new Error(hatalar.length + ' ad degismedi: ' + hatalar[0]);
+  await pAyarYaz({ adIngilizce: true } as any);
+}
+
 async function kok(): Promise<string> {
   const a = await pAyarOku();
   if (a.kokId && (await oauthKlasorVarMi(a.kokId))) return a.kokId;
   // Bilerek PAYLASILMAZ: urun dosyalari clipart alicilarina gorunmesin
-  const id = await oauthKlasorAc('Ajanda Paketleri (2. dukkan)');
+  const id = await oauthKlasorAc(KOK_AD);
   await pAyarYaz({ kokId: id });
   return id;
 }
@@ -293,7 +335,7 @@ async function klasorler(p: any): Promise<void> {
   if (p.klasorId && p.musteriId && p.calismaId) return;
   p.klasorId = await oauthKlasorAc((p.no ? p.no + ' - ' : '') + p.tema.ad, await kok());
   p.musteriId = await oauthKlasorAc(p.tema.ad + ' Planner Bundle', p.klasorId);
-  p.calismaId = await oauthKlasorAc('Kapaklar ve calisma', p.klasorId);
+  p.calismaId = await oauthKlasorAc(CALISMA_AD, p.klasorId);
 }
 
 async function malzemeYap(p: any): Promise<void> {
@@ -303,13 +345,13 @@ async function malzemeYap(p: any): Promise<void> {
   const o: (any | null)[] = new Array(p.secim.length).fill(null);
   const hatalar = await sirayla(p.secim.map((n: number, i: number) => [n, i]), 3, async ([n, i]: any) => {
     const g = await boyla(await cizimKes(await downloadDriveFile(kaynak.get(n).id, true)), 1000);
-    o[i] = { id: await oauthUploadFileToDrive(p.calismaId, 'cizim-' + (i + 1) + '.png', g.png), w: g.w, h: g.h };
+    o[i] = { id: await oauthUploadFileToDrive(p.calismaId, 'art-' + (i + 1) + '.png', g.png), w: g.w, h: g.h };
   });
   for (const x of o) if (x) cizim.push(x);
   if (cizim.length < 5) throw new Error('Cizimler hazirlanamadi: ' + (hatalar[0] || ''));
   const motif: { id: string; w: number; h: number }[] = [];
   const ml = await Promise.all((p.motifler || []).map((t: string) => motifCiz(t, p.kaynak.tarz === 'murekkep')));
-  for (const g of ml) if (g) motif.push({ id: await oauthUploadFileToDrive(p.calismaId, 'sus-' + (motif.length + 1) + '.png', g.png), w: g.w, h: g.h });
+  for (const g of ml) if (g) motif.push({ id: await oauthUploadFileToDrive(p.calismaId, 'motif-' + (motif.length + 1) + '.png', g.png), w: g.w, h: g.h });
   p.malzeme = { cizim, motif };
 }
 
@@ -351,11 +393,13 @@ async function parcaUret(p: any, kod: string): Promise<any> {
     case 'pazar':
     case 'pazartesi': {
       const g = kod === 'pazar' ? 0 : 1, ek = g ? 'Monday-start' : 'Sunday-start';
-      const a = await ajandaPdf(m, yil, g), b = await ajandaPdf(m, null, g);
-      return {
-        dosya: [await kaydet(p, 'musteriId', dosyaAd(p, yil + '-' + ek + '.pdf'), a.pdf, PDF), await kaydet(p, 'musteriId', dosyaAd(p, 'Any-Year-' + ek + '.pdf'), b.pdf, PDF)],
-        tarihli: a.sayfa, tarihsiz: b.sayfa,
-      };
+      const dosya: any[] = [], say: number[] = [];
+      for (const y of [yil, ...(p.yil2 ? [p.yil2] : []), null]) {
+        const a = await ajandaPdf(m, y, g);
+        dosya.push(await kaydet(p, 'musteriId', dosyaAd(p, (y || 'Any-Year') + '-' + ek + '.pdf'), a.pdf, PDF));
+        say.push(a.sayfa);
+      }
+      return { dosya, tarihli: say[0], tarihli2: p.yil2 ? say[1] : 0, tarihsiz: say[say.length - 1] };
     }
     case 'okuma':
       return { dosya: [await kaydet(p, 'musteriId', dosyaAd(p, 'Reading-Set.pdf'), await letterPdf(await okumaSayfalari(m), m.tema.ad + ' Reading Set'), PDF)] };
@@ -366,11 +410,11 @@ async function parcaUret(p: any, kod: string): Promise<any> {
       for (let i = 0; i < Math.min(9, m.cizim.length); i++) l.push({ ad: 'sticker-' + (i + 1) + '.png', veri: (await cikartma(m.cizim[i])).png });
       return { dosya: [await kaydet(p, 'musteriId', dosyaAd(p, 'Stickers.zip'), zipYap(l), 'application/zip')], adet: l.length };
     }
-    case 'gajanda': return gorseller(await ajandaGorselleri(m, yil, p.sayfaTop), 'ajanda');
-    case 'gokuma': return gorseller(await okumaGorselleri(m), 'okuma');
-    case 'gkit': return gorseller(await kitGorselleri(m), 'kit');
-    case 'gpaket': return gorseller([await paketKapagi(m, yil)], 'paket');
-    case 'video': return { video: await kaydet(p, 'calismaId', 'tanitim.mp4', await videoYap(m, yil, p.sayfaTop), 'video/mp4') };
+    case 'gajanda': return gorseller(await ajandaGorselleri(m, yil, p.sayfaTop, p.yil2 || null), 'planner');
+    case 'gokuma': return gorseller(await okumaGorselleri(m), 'reading');
+    case 'gkit': return gorseller(await kitGorselleri(m), 'journal');
+    case 'gpaket': return gorseller([await paketKapagi(m, yil)], 'bundle');
+    case 'video': return { video: await kaydet(p, 'calismaId', 'planner-video.mp4', await videoYap(m, yil, p.sayfaTop, p.yil2 || null), 'video/mp4') };
   }
   throw new Error('Bilinmeyen parca: ' + kod);
 }
@@ -451,6 +495,7 @@ export async function paketYurut(id: string, sureMs = 270000): Promise<void> {
     await satirYaz(id, 'yapiliyor', p);
     if (!p.malzeme) {
       p.yil = ajandaYili();
+      p.yil2 = p.yil + 1;
       await malzemeYap(p);
       await satirYaz(id, 'yapiliyor', p);
     }
@@ -459,7 +504,7 @@ export async function paketYurut(id: string, sureMs = 270000): Promise<void> {
       const c = await parcalariCalistir(id, ['pazar'], 1, bitis);
       if (c.kalan.length) throw new Error(c.hata || 'Ajanda yapilamadi');
       const a = (await parcalariOku(id)).pazar.result;
-      p.tarihli = a.tarihli; p.tarihsiz = a.tarihsiz; p.sayfaTop = a.tarihli + a.tarihsiz;
+      p.tarihli = a.tarihli; p.tarihli2 = a.tarihli2; p.tarihsiz = a.tarihsiz; p.sayfaTop = a.tarihli + a.tarihli2 + a.tarihsiz;
       await satirYaz(id, 'yapiliyor', p);
     }
     const b = await parcalariCalistir(id, [...PARCALAR], 4, bitis);
@@ -531,14 +576,17 @@ async function taslakParca(id: string, p: any, urun: Urun, pid: string, r: any):
   const d = (k: string) => (pr[k]?.result?.dosya || []) as any[];
   const g = (k: string) => (pr[k]?.result?.gorsel || []) as any[];
   const y: Yazi = p.yazilar[urun];
-  const bilgi: Bilgi = { yil: p.yil, tarihli: p.tarihli, tarihsiz: p.tarihsiz, cikartma: p.cikartma || pr.cikartma?.result?.adet || 0 };
+  const bilgi: Bilgi = { yil: p.yil, yil2: p.yil2 || null, tarihli2: p.tarihli2 || 0, tarihli: p.tarihli, tarihsiz: p.tarihsiz, cikartma: p.cikartma || pr.cikartma?.result?.adet || 0 };
 
   let dosya: any[] = [], gorsel: any[] = [];
-  if (urun === 'ajanda') { dosya = [...d('pazar'), ...d('pazartesi'), ...d('cikartma')]; gorsel = g('gajanda'); }
+  // Etsy ilan basina 5 dosya alir: 2 yilli pakette pazartesi baslangicli olanlar tek zip'te
+  const zip = (son: string, ...k: string[]) => ({ ad: dosyaAd(p, son), tur: 'application/zip', ic: k.flatMap(d) });
+  const pzt = zip('Monday-start.zip', 'pazartesi');
+  if (urun === 'ajanda') { dosya = p.yil2 ? [...d('pazar'), pzt, ...d('cikartma')] : [...d('pazar'), ...d('pazartesi'), ...d('cikartma')]; gorsel = g('gajanda'); }
   if (urun === 'okuma') { dosya = d('okuma'); gorsel = g('gokuma'); }
   if (urun === 'kit') { dosya = d('kit'); gorsel = g('gkit'); }
   if (urun === 'paket') {
-    dosya = [...d('pazar'), ...d('okuma'), ...d('kit'), { ad: dosyaAd(p, 'Extras.zip'), tur: 'application/zip', ic: [...d('pazartesi'), ...d('cikartma')] }];
+    dosya = p.yil2 ? [...d('pazar'), zip('Reading-Set-and-Journal-Kit.zip', 'okuma', 'kit'), zip('Monday-start-and-Stickers.zip', 'pazartesi', 'cikartma')] : [...d('pazar'), ...d('okuma'), ...d('kit'), { ad: dosyaAd(p, 'Extras.zip'), tur: 'application/zip', ic: [...d('pazartesi'), ...d('cikartma')] }];
     const J = g('gajanda'), O = g('gokuma'), K = g('gkit');
     gorsel = [...g('gpaket'), J[1], J[2], J[5], J[6], O[1], O[3], K[1], K[2], K[3]].filter(Boolean);
   }
@@ -605,7 +653,7 @@ export async function taslaklariAc(id: string, sureMs = 270000): Promise<void> {
   const urunler: Urun[] = p.tip === 'buyuk' ? ['buyuk'] : URUNLER;
   try {
     if (!p.yazilar) {
-      p.yazilar = await yazilariYaz(p.tip === 'buyuk' ? p.temalar.map((t: any) => t.ad).join(', ') : p.tema.ad, p.konu, p.yil, urunler);
+      p.yazilar = await yazilariYaz(p.tip === 'buyuk' ? p.temalar.map((t: any) => t.ad).join(', ') : p.tema.ad, p.konu, p.yil, urunler, p.yil2 || null);
       await satirYaz(id, 'taslak', p);
     }
     const b = await parcalariCalistir(id, urunler.map((u) => 'taslak_' + u), 2, bitis);
@@ -631,13 +679,16 @@ export async function buyukAc(): Promise<string> {
     tip: 'buyuk', ad: 'Buyuk paket: ' + l.map((x) => x.result.tema.ad).join(' + '), no: '', tema: { ...son.tema, ad: 'Mega Bundle' },
     temalar: l.map((x) => ({ id: x.id, ad: x.result.tema.ad, musteriId: x.result.musteriId })),
     konu: l.map((x) => x.result.konu).join(' | ').slice(0, 700), yil: son.yil, tarihli: son.tarihli, tarihsiz: son.tarihsiz,
+    // 2. yil yalniz uc temada da varsa soylenir
+    yil2: l.every((x) => x.result.yil2 && x.result.yil2 === son.yil2) ? son.yil2 : null, tarihli2: son.tarihli2 || 0,
+    klasorId: await oauthCreateOrGetSubfolder(await kok(), BUYUK_AD),
     cikartma: Math.min(...l.map((x) => x.result.malzeme.cizim.length)), olusturma: simdi(),
   });
   return id;
 }
 
 async function buyukParca(p: any, kod: string): Promise<any> {
-  const kl = await oauthCreateOrGetSubfolder(await kok(), 'Buyuk paketler');
+  const kl = p.klasorId || (await oauthCreateOrGetSubfolder(await kok(), BUYUK_AD));
   const kapaklar = await Promise.all(p.temalar.map(async (t: any) => {
     const g = (await parcalariOku(t.id)).gpaket?.result?.gorsel?.[0];
     if (!g) throw new Error(t.ad + ' kapagi yok');
@@ -646,7 +697,7 @@ async function buyukParca(p: any, kod: string): Promise<any> {
   const damga = p.temalar.map((t: any) => t.ad.split(' ')[0]).join('-');
   if (kod === 'bkapak') {
     const b = await buyukKapak(kapaklar.map((k: any) => k.b), p.tema);
-    const ilk = { id: await oauthUploadFileToDrive(kl, damga + '-kapak.jpg', b, 'image/jpeg'), ad: 'kapak', boy: b.length, tur: 'image/jpeg' };
+    const ilk = { id: await oauthUploadFileToDrive(kl, damga + '-cover.jpg', b, 'image/jpeg'), ad: 'kapak', boy: b.length, tur: 'image/jpeg' };
     const ek: any[] = [];
     for (const t of p.temalar) { const q = await parcalariOku(t.id); ek.push(q.gajanda?.result?.gorsel?.[1], q.gkit?.result?.gorsel?.[1]); }
     return { gorsel: [ilk, ...kapaklar.map((k: any) => ({ id: k.id })), ...ek.filter(Boolean)] };

@@ -7,7 +7,7 @@ import { kutu, sigdir, temizle, YESIL } from './kapak';
 import { ZEMIN, resimSvg, svgCiz, veri, yaziGen, yaziSvg } from './paket-tuval';
 import { AW, AH } from './paket-ajanda';
 import { type Malzeme, kucult, kutula, zar } from './paket-baski';
-import { ajandaSayfalari } from './paket-kapak';
+import { ajandaSayfalari, yilYazi } from './paket-kapak';
 
 // 14,4 saniyelik sessiz tanitim videosu (Etsy: 3-15 sn). Sahneler bir kez cizilir,
 // kareler ham piksel kopyalayarak kurulur: 432 kare birkac saniye surer.
@@ -50,17 +50,18 @@ const tab = (uri: string, x: number, y: number, w: number, aci = 0) => {
   return '<g transform="rotate(' + aci + ' ' + (x + w / 2) + ' ' + (y + h / 2) + ')"><rect x="' + (x + 4) + '" y="' + (y + 12) + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#000" opacity=".12"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#1d1b1a"/>' + resimSvg(uri, x + k, y + k, ic, h - 2 * k) + '</g>';
 };
 
-export async function videoYap(m: Malzeme, yil: number, sayfaSay: number): Promise<Buffer> {
+export async function videoYap(m: Malzeme, yil: number, sayfaSay: number, yil2: number | null = null): Promise<Buffer> {
   const { r, g } = m.tema;
   const p = await ajandaSayfalari(m, yil, ['kapak', 'yil', 'm2', 'd2_16', 'h2'], K);
   const u = await ajandaSayfalari(m, null, ['kapak'], K);
+  const z = yil2 ? (await ajandaSayfalari(m, yil2, ['kapak'], K)).kapak : null;
   const kar = await Promise.all([0, 1, 2, 3].map(async (i) => m.cizim[i % m.cizim.length]));
   const spr = async (i: number, w: number, h: number) => { const b = kutula(kar[i], w, h); return parca(sharp((await kucult(kar[i], 900)).png).resize(Math.round(b.w), Math.round(b.h), { fit: 'fill' })); };
   const [k0, k1, k2, k3] = await Promise.all([spr(0, 420, 370), spr(1, 340, 330), spr(2, 215, 205), spr(3, 330, 360)]);
   const zem = '<rect width="1080" height="1080" fill="' + ZEMIN + '"/>';
 
-  const giris = await ham(svgCiz(zem + yaziKutu(yil + ' + Any Year', 48, 92, g) + yaziKutu(m.tema.ad + ' Planner', 134, 118, r) + tab(veri(p.kapak), 30, 360, 590, -6) + tab(veri(u.kapak), 470, 420, 590, 5), B, B));
-  const son = await ham(svgCiz(zem + yaziKutu(sayfaSay + ' linked pages', 52, 96, r) + yaziKutu('iPad + Android tablets', 152, 66, YESIL, '#17130f') + tab(veri(p.m2), 150, 300, 780), B, B));
+  const giris = await ham(svgCiz(zem + yaziKutu(yilYazi(yil, yil2), 48, 92, g) + yaziKutu(m.tema.ad + ' Planner', 134, 118, r) + (z ? tab(veri(p.kapak), 20, 285, 520, -5) + tab(veri(z), 540, 300, 520, 5) + tab(veri(u.kapak), 280, 560, 520, -1) : tab(veri(p.kapak), 30, 360, 590, -6) + tab(veri(u.kapak), 470, 420, 590, 5)), B, B));
+  const son = await ham(svgCiz(zem + yaziKutu(sayfaSay.toLocaleString('en-US') + ' linked pages', 52, 96, r) + yaziKutu('iPad + Android tablets', 152, 66, YESIL, '#17130f') + tab(veri(p.m2), 150, 300, 780), B, B));
 
   // Sahne: cerceve + baslik; ekran ici ayri tutulur
   const cer = (t: string, renk: string) => ham(svgCiz(zem + yaziKutu(t, 52, 92, renk) + '<rect x="54" y="222" width="980" height="745" rx="40" fill="#000" opacity=".12"/><rect x="50" y="210" width="980" height="745" rx="40" fill="#1d1b1a"/>', B, B));

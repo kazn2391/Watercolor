@@ -172,3 +172,12 @@ export async function oauthDosyaDegistir(fileId: string, veri: Buffer, mimeType:
 export async function oauthAdDegistir(fileId: string, ad: string): Promise<void> {
   await getDrive().files.update({ fileId, requestBody: { name: ad.replace(/[\\/:*?"<>|]/g, '-').slice(0, 240) }, fields: 'id' });
 }
+
+/** Alt klasoru adiyla bulur ve yeniden adlandirir; yoksa bir sey yapmaz. */
+export async function oauthAltKlasorAdi(parentId: string, eski: string, yeni: string): Promise<void> {
+  const r = await getDrive().files.list({
+    q: "'" + parentId + "' in parents and name='" + eski.replace(/['"]/g, '') + "' and mimeType='application/vnd.google-apps.folder' and trashed=false",
+    fields: 'files(id, name)', spaces: 'drive',
+  });
+  for (const f of r.data.files || []) if (f.id) await oauthAdDegistir(f.id, yeni);
+}
