@@ -30,11 +30,23 @@ export interface Kesik {
   h: number;
 }
 
+/** Zemini beyaz ya da saydam mi: dolu zeminli cizim ajandada kare gibi durur. */
+export async function zeminTemiz(b: Buffer): Promise<boolean> {
+  const { data, info } = await sharp(b).resize(200, 200, { fit: 'fill' }).flatten({ background: '#ffffff' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+  let iyi = 0, top = 0;
+  for (let i = 0; i < 200; i++) for (const [x, y] of [[i, 2], [i, 197], [2, i], [197, i]]) {
+    const k = (y * info.width + x) * 3;
+    top++;
+    if (Math.min(data[k], data[k + 1], data[k + 2]) > 232) iyi++;
+  }
+  return iyi / top > 0.82;
+}
+
 /** Beyaz zemini kenardan iceri dogru siler, kucuk lekeleri atar, kirpar. */
-export async function zeminiKes(girdi: Buffer): Promise<Kesik> {
+export async function zeminiKes(girdi: Buffer, boy: number = 1500): Promise<Kesik> {
   const { data, info } = await sharp(girdi)
     .flatten({ background: '#ffffff' })
-    .resize(1500, 1500, { fit: 'inside' })
+    .resize(boy, boy, { fit: 'inside' })
     .modulate({ saturation: 1.2 })
     .sharpen({ sigma: 1.2 })
     .removeAlpha()

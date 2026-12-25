@@ -1,49 +1,18 @@
-import { spawn } from 'child_process';
-import { promises as fs } from 'fs';
-import os from 'os';
-import path from 'path';
 import sharp from 'sharp';
 import { kutu, sigdir, temizle, YESIL } from './kapak';
 import { ZEMIN, resimSvg, svgCiz, veri, yaziGen, yaziSvg } from './paket-tuval';
 import { AW, AH } from './paket-ajanda';
 import { type Malzeme, kucult, kutula, zar } from './paket-baski';
 import { ajandaSayfalari, yilYazi } from './paket-kapak';
+import { B, type Ham, type Parca, karistir, kis, kodla, koy, parca, yum } from './video-arac';
 
 // 14,4 saniyelik sessiz tanitim videosu (Etsy: 3-15 sn). Sahneler bir kez cizilir,
 // kareler ham piksel kopyalayarak kurulur: 432 kare birkac saniye surer.
-const B = 1080;
-const FPS = 30;
 const SURE = 14.4;
 const X0 = 70, Y0 = 230, SG = 940, SY = 705; // ekran alani
 const K = SG / AW;
 
-type Ham = Buffer; // B*B*3
-interface Parca { d: Buffer; w: number; h: number } // RGBA
-
 const ham = (s: sharp.Sharp) => s.flatten({ background: ZEMIN }).removeAlpha().toColourspace('srgb').raw().toBuffer();
-async function parca(s: sharp.Sharp): Promise<Parca> {
-  const { data, info } = await s.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { d: data, w: info.width, h: info.height };
-}
-const kis = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const yum = (x: number) => 1 - Math.pow(1 - kis(x), 3);
-
-function koy(h: Ham, p: Parca, x: number, y: number, op = 1) {
-  x = Math.round(x); y = Math.round(y);
-  for (let j = Math.max(0, -y); j < p.h && y + j < B; j++) {
-    for (let i = Math.max(0, -x); i < p.w && x + i < B; i++) {
-      const s = (j * p.w + i) * 4, a = (p.d[s + 3] / 255) * op;
-      if (a <= 0) continue;
-      const t = ((y + j) * B + x + i) * 3;
-      for (let c = 0; c < 3; c++) h[t + c] = h[t + c] * (1 - a) + p.d[s + c] * a;
-    }
-  }
-}
-function karistir(a: Ham, b: Ham, k: number): Ham {
-  const o = Buffer.allocUnsafe(a.length), q = Math.round(k * 256);
-  for (let i = 0; i < a.length; i++) o[i] = (a[i] * (256 - q) + b[i] * q) >> 8;
-  return o;
-}
 const yaziKutu = (t: string, y: number, boy: number, renk: string, yz = '#ffffff', gen = 1000) => { const m = temizle(t.toUpperCase()); return kutu(m, B / 2, y, sigdir(m, boy, gen), renk, yz, -1).svg; };
 const tab = (uri: string, x: number, y: number, w: number, aci = 0) => {
   const k = w * 0.028, ic = w - 2 * k, h = (ic * AH) / AW + 2 * k;
@@ -134,30 +103,5 @@ export async function videoYap(m: Malzeme, yil: number, sayfaSay: number, yil2: 
   const kareCiz = (t: number): Ham =>
     t < 2.1 ? girisli(t) : t < 2.3 ? karistir(girisli(t), ekranli(2.3), (t - 2.1) / 0.2) : t < 11.3 ? ekranli(t) : t < 11.55 ? karistir(ekranli(t), sonlu(t), (t - 11.3) / 0.25) : sonlu(t);
 
-  const cik = path.join(os.tmpdir(), 'paket-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.mp4');
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  let arac: string = require('@ffmpeg-installer/ffmpeg').path;
-  try { await fs.access(arac, 1); } catch (e) {
-    // Bazi sunucularda calistirma izni kaybolur: gecici klasore kopyala
-    const kop = path.join(os.tmpdir(), 'ffmpeg-paket');
-    await fs.copyFile(arac, kop);
-    await fs.chmod(kop, 0o755);
-    arac = kop;
-  }
-  const ff = spawn(arac, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', B + 'x' + B, '-r', String(FPS), '-i', '-', '-an', '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', cik]);
-  let hata = '';
-  ff.stderr.on('data', (d) => { hata += String(d).slice(0, 300); });
-  const bitti = new Promise<number>((ok, ret) => { ff.on('close', (k) => ok(k ?? 1)); ff.on('error', ret); });
-  ff.stdin.on('error', () => {});
-  try {
-    for (let i = 0; i < Math.round(SURE * FPS); i++) {
-      if (!ff.stdin.write(kareCiz(i / FPS))) await Promise.race([new Promise((o) => ff.stdin.once('drain', o)), bitti]);
-    }
-    ff.stdin.end();
-    const kod = await bitti;
-    if (kod !== 0) throw new Error('Video yapilamadi: ' + hata.slice(0, 200));
-    return await fs.readFile(cik);
-  } finally {
-    fs.unlink(cik).catch(() => {});
-  }
+  return kodla(kareCiz, SURE);
 }

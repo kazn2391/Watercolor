@@ -1,3 +1,4 @@
+import { setVideoHazirla, setVideoIste } from '@/lib/set-video';
 import { claudeHarcama } from '@/lib/harcama';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
@@ -37,7 +38,6 @@ export const maxDuration = 300;
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 
 const BONUS_IMAGE_URL = 'https://qugrildnvbvrtxcltefy.supabase.co/storage/v1/object/public/etsy-videos/suzypic.jpg';
-const VIDEO_URL = 'https://qugrildnvbvrtxcltefy.supabase.co/storage/v1/object/public/etsy-videos/suzyflow.mp4';
 
 const PROP_CRAFT = 47626759760;
 const PROP_OCCASION = 46803063641;
@@ -287,10 +287,6 @@ export async function POST(req: Request) {
   }, 20000);
 
   // Erken paralel isler
-  const videoPromise = fetchBufferFromUrl(VIDEO_URL)
-    .then((buf) => ({ ok: true as const, buf }))
-    .catch((e: any) => ({ ok: false as const, err: (e.message || '').slice(0, 150) }));
-
   const bonusPromise = fetchBufferFromUrl(BONUS_IMAGE_URL)
     .then((buf) => ({ ok: true as const, buf }))
     .catch((e: any) => ({ ok: false as const, err: (e.message || '').slice(0, 150) }));
@@ -582,6 +578,7 @@ export async function POST(req: Request) {
 
     // ===== NEON KAPAK (mockup) - hata olursa taslak yine de acilir =====
     let kapakBuf: Buffer | null = null;
+    let videoSatir: string[] = [];
     if (kapakFileId) {
       try {
         kapakBuf = await dosyaIndir(kapakFileId);
@@ -595,6 +592,7 @@ export async function POST(req: Request) {
       try {
         const adaylar = validBuffers.slice(0, 36).map((v) => v.buf);
         const secim = await kapakIcinSec(adaylar, descs[0]);
+        videoSatir = [secim.satir1, secim.satir2];
         kapakBuf = await kapakYap({
           resimler: secim.sira.map((i) => adaylar[i]),
           satir1: kapakSatir1 || secim.satir1,
@@ -616,6 +614,22 @@ export async function POST(req: Request) {
         log('Neon kapak HATASI: ' + (e.message || 'bilinmeyen').slice(0, 150));
       }
     }
+
+    // ===== VIDEO: bu ilanin kendi resimlerinden, ayri sunucu cagrisinda. Resimler Etsy'ye yuklenirken yapilir =====
+    const kelime = String(seo.altBase || '').replace(/[^A-Za-z ]/g, ' ').split(/\s+/).filter((k) => k && !/^(watercolor|clipart|png|jpg|set|design|designs|digital)$/i.test(k));
+    const vSatir1 = kapakSatir1 || (uretSet && uretSet.satir1) || videoSatir[0] || kelime[0] || 'CLIPART';
+    const vSatir2 = kapakSatir1 ? kapakSatir2 : uretSet && uretSet.satir1 ? uretSet.satir2 : videoSatir[0] ? videoSatir[1] : kelime[1] || (kelime[0] ? '' : 'SET');
+    // Fonksiyon siniri 300 sn: videoya kalan sureden pay ayrilir
+    const videoSuresi = () => Math.min(120000, 285000 - (Date.now() - t0));
+    const videoPromise: Promise<{ ok: boolean; buf?: Buffer; err?: string }> = (async () => {
+      if (videoSuresi() < 45000) throw new Error('sure kalmadi');
+      const girdi = await setVideoHazirla(
+        folder.images.length,
+        async (i) => (upscaleApplied && upscaledBuffers[i]) || allImageBuffers[i] || (await dosyaIndir(folder.images[i].id)),
+        { satir1: vSatir1, satir2: vSatir2, adet: folder.imageCount, png: finalHasPngSubfolder }
+      );
+      return { ok: true, buf: await setVideoIste(girdi, videoSuresi()) };
+    })().catch((e: any) => ({ ok: false, err: String(e.message || e).slice(0, 200) }));
 
     const taxonomyId = await taxonomyPromise;
     if (!taxonomyId) {
@@ -760,7 +774,7 @@ export async function POST(req: Request) {
 
     // ===== VIDEO =====
     const videoRes = await videoPromise;
-    if (videoRes.ok) {
+    if (videoRes.ok && videoRes.buf) {
       try {
         log('[' + elapsed() + '] Video hazir: ' + Math.round(videoRes.buf.length / 1024) + ' KB');
         await uploadListingVideo(listingId, videoRes.buf, 'listing-video.mp4', shopKey);
@@ -769,7 +783,7 @@ export async function POST(req: Request) {
         log('Video HATASI: ' + (videoErr.message || 'bilinmeyen').slice(0, 200));
       }
     } else {
-      log('Video fetch HATASI: ' + videoRes.err);
+      log('UYARI: Video yapilamadi (' + videoRes.err + '). Taslak videosuz acildi, eski video konmadi.');
     }
 
     // ===== PDF =====

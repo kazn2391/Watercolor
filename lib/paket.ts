@@ -8,7 +8,7 @@ import { downloadDriveFile, extractFolderId, readDriveFolder } from './drive-rea
 import { getDriveFolderName, serviceKlasorIci } from './drive-writer';
 import { oauthAdDegistir, oauthAltKlasorAdi, oauthCreateOrGetSubfolder, oauthDeleteFile, oauthKlasorAc, oauthKlasorPaylas, oauthKlasorVarMi, oauthUploadFileToDrive } from './drive-oauth-writer';
 import { createDraftListing, kategoriBul, uploadListingFile, uploadListingImage, uploadListingVideo } from './etsy-listing';
-import { zeminiKes } from './kapak';
+import { zeminTemiz, zeminiKes } from './kapak';
 import { durumKap, ingilizceAd, resimleriOku, setleriOku, satirOku, satirYaz, sirayla, yasakMi } from './uret';
 import { imzaDogru, webhookImza } from './uret-yetki';
 import { PdfTuval, resimSvg, svgCiz, veri, yaziSvg, zeminli, type Gorsel, type Tema, MUREKKEP, ZEMIN } from './paket-tuval';
@@ -114,18 +114,6 @@ async function kucukIndir(a: Aday): Promise<Buffer> {
     if (r.ok && (r.headers.get('content-type') || '').startsWith('image/')) return Buffer.from(await r.arrayBuffer());
   } catch (e) {}
   return downloadDriveFile(a.id, true);
-}
-
-/** Zemini beyaz ya da saydam mi: dolu zeminli cizim ajandada kare gibi durur. */
-export async function zeminTemiz(b: Buffer): Promise<boolean> {
-  const { data, info } = await sharp(b).resize(200, 200, { fit: 'fill' }).flatten({ background: '#ffffff' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
-  let iyi = 0, top = 0;
-  for (let i = 0; i < 200; i++) for (const [x, y] of [[i, 2], [i, 197], [2, i], [197, i]]) {
-    const k = (y * info.width + x) * 3;
-    top++;
-    if (Math.min(data[k], data[k + 1], data[k + 2]) > 232) iyi++;
-  }
-  return iyi / top > 0.82;
 }
 
 const parlak = (h: string) => { const c = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };

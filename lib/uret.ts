@@ -702,6 +702,8 @@ export async function setDosyalari(setId: string) {
     klasorId: s.result.klasorId as string,
     numara: s.result.numara ? String(s.result.numara) : '',
     tarif: String(s.result.konu.tarif || s.result.ad),
+    satir1: String(s.result.konu.satir1 || ''),
+    satir2: String(s.result.konu.satir2 || ''),
     png: satista.length > 0 && satista.every((x) => x.result.pngId),
     resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no), mimeType: 'image/jpeg' })),
   };
