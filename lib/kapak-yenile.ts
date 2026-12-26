@@ -14,7 +14,7 @@ import { kapakIcinSec } from './kapak-sec';
 // etsy_jobs: kpk_<listingId> (bekliyor, yapiliyor, hazir, yukleniyor, degisti, hata) | kapak_ayar
 // =====================================================================
 
-const API = 'https://api.etsy.com/v3/application';
+export const API = 'https://api.etsy.com/v3/application';
 export const EN_COK = 10;
 export const kpkMi = (x: any): x is string => typeof x === 'string' && /^kpk_\d{6,12}$/.test(x);
 
@@ -50,15 +50,15 @@ export async function ekle(metin: string): Promise<{ eklenen: number; atlanan: s
 }
 
 // ---------------------------------------------------------------- Etsy
-interface Ilan { dukkan: 'shop1' | 'shop2'; baslik: string; aciklama: string; resimler: { id: number; url: string }[]; goruntulenme: number; favori: number }
+export interface Ilan { dukkan: 'shop1' | 'shop2'; baslik: string; aciklama: string; etiketler: string[]; resimler: { id: number; url: string }[]; goruntulenme: number; favori: number }
 
-async function cevap(r: Response): Promise<any> {
+export async function cevap(r: Response): Promise<any> {
   const t = await r.text();
   if (!r.ok) throw new Error('Etsy ' + r.status + ': ' + t.slice(0, 200));
   return t ? JSON.parse(t) : {};
 }
 
-async function ilanOku(no: number): Promise<Ilan> {
+export async function ilanOku(no: number): Promise<Ilan> {
   const adres = API + '/listings/' + no + '?includes=Images';
   let d: any = null;
   // Yayindaki ilan icin izin gerekmez. Bozuk izin calisan istegi de dusurdugu icin once izinsiz sorulur.
@@ -78,7 +78,7 @@ async function ilanOku(no: number): Promise<Ilan> {
   if (!dukkan) throw new Error('Bu ilan senin dükkânlarında değil.');
   const im = d.images || d.Images || [];
   return {
-    dukkan, baslik: String(d.title || ''), aciklama: String(d.description || ''), goruntulenme: Number(d.views) || 0, favori: Number(d.num_favorers) || 0,
+    dukkan, baslik: String(d.title || ''), aciklama: String(d.description || ''), etiketler: (d.tags || []).map(String), goruntulenme: Number(d.views) || 0, favori: Number(d.num_favorers) || 0,
     resimler: [...im].sort((a: any, b: any) => (a.rank || 0) - (b.rank || 0)).map((i: any) => ({ id: Number(i.listing_image_id), url: String(i.url_fullxfull || '') })).filter((i) => i.url.startsWith('https://i.etsystatic.com/')),
   };
 }

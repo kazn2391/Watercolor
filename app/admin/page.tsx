@@ -46,6 +46,12 @@ export default function AdminHome() {
       desc: 'Etsy linklerini yapistir > yeni neon kapak > begenirsen Etsy de degissin.',
     },
     {
+      href: '/admin/hareket',
+      icon: '🐾',
+      title: 'Eski Ilani Hareketli Yap',
+      desc: 'Etsy linklerini yapistir > 10 hareketli + yeni video > begenirsen Etsy de degissin.',
+    },
+    {
       href: '/admin/doctor',
       icon: '🩺',
       title: 'Listing Doctor',

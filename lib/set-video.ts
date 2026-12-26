@@ -2,10 +2,12 @@ import crypto from 'crypto';
 import sharp from 'sharp';
 import { type Kesik, PEMBE, SIYAH, YESIL, kutu, sigdir, temizle, zeminTemiz, zeminiKes } from './kapak';
 import { webhookImza } from './uret-yetki';
+import { type Canli, type Nokta, HIZ, KARE, canliKare, canliKur } from './hareket';
 import { B, FPS, type Ham, type Parca, kis, kodla, koy, parca, yum } from './video-arac';
 
 // =====================================================================
 // SET VIDEOSU: her clipart ilanina kendi resimlerinden 14 saniyelik sessiz video.
+// 0) hareketli set ise: baslik ve oynayan karakterler ILK sahnedir
 // 1) baslik ve karakterler  2) butun resimler akar  3) saydam zemin
 // 4) baski kalitesi: gercek resme yakinlasma  5) 100+ bonus hediye
 // Soylenen her sey dogru olmali: PNG yoksa 3. sahne, resim kucukse 4. sahne cikmaz.
@@ -23,6 +25,9 @@ export interface SetVideoGirdi {
   satir2: string;
   adet: number;
   png: boolean;
+  hareket?: { r: string; n: Nokta }[]; // saydam kucuk resim + yerler (en cok 4)
+  hareketAdet?: number;
+  hediye?: boolean; // false: bonus hediye sahnesi cikmaz
 }
 
 /** Resimleri kucultup istek govdesini hazirlar (sunucu siniri 4,5 MB). al(i) resmi verir. */
@@ -113,8 +118,37 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
   const sahneler: Sahne[] = [];
   const beyaz = Buffer.alloc(B * B * 3, 255);
 
+  // --- 0) hareketliler: ilk karede hem set adi hem karakterler gorunur (Etsy onu kucuk resim yapabilir)
+  const canlilar: Canli[] = [];
+  const duzen = (n: number): [number, number, number][] => (n === 1 ? [[540, 565, 860]] : n === 2 ? [[290, 570, 560], [790, 570, 560]] : n === 3 ? [[285, 365, 440], [795, 365, 440], [540, 780, 440]] : [[280, 362, 440], [800, 362, 440], [280, 772, 440], [800, 772, 440]]);
+  if (g.hareket?.length && g.hareketAdet) {
+    const yer = duzen(Math.min(4, g.hareket.length));
+    for (let i = 0; i < yer.length; i++) try { canlilar.push(await canliKur(Buffer.from(g.hareket[i].r, 'base64'), g.hareket[i].n, yer[i][2])); } catch (e) { console.error('[set-video] hareketli', i, e); }
+  }
+  const hareketli = canlilar.length > 0;
+  if (hareketli) {
+    const yer = duzen(canlilar.length);
+    const ad = [g.satir1, g.satir2].filter(Boolean).join(' ');
+    const [ust, alt] = await Promise.all([yazi(ad, 150, PEMBE, SIYAH, -1), yazi(g.hareketAdet + ' OF THEM MOVE', 104, YESIL, SIYAH, 1)]);
+    sahneler.push({
+      sure: 3.5, zemin: beyaz, ciz: (t, h) => {
+        canlilar.forEach((c, i) => {
+          const d = canliKare(c, (t * HIZ + i * 7 + 2) % KARE), S = c.S, x0 = Math.round(yer[i][0] - S / 2), y0 = Math.round(yer[i][1] - S / 2);
+          for (let y = Math.max(0, -y0); y < S && y + y0 < B; y++) for (let x = Math.max(0, -x0); x < S && x + x0 < B; x++) {
+            const k = (y * S + x) * 4, a = 255 - d[k + 3];
+            if (a === 255) continue;
+            const o = ((y + y0) * B + x + x0) * 3;
+            for (let q = 0; q < 3; q++) h[o + q] = Math.min(255, d[k + q] + ((h[o + q] * a) / 255 + 0.5));
+          }
+        });
+        koy(h, ust, 0, -12);
+        koy(h, alt, 0, B - alt.h + 14);
+      },
+    });
+  }
+
   // --- 1) baslik
-  {
+  if (!hareketli) {
     const [y1, y2, y3] = await Promise.all([yazi(g.satir1, 205, PEMBE), g.satir2 ? yazi(g.satir2, 205, YESIL, SIYAH, 1.2) : null, yazi(g.adet + ' ' + tur + ' DESIGNS', 92, SIYAH, '#ffffff', -1)]);
     const k = [await boyla(kes[0], 560, 600), await boyla(kes[1 % N], 420, 440), await boyla(kes[2 % N], 420, 440)];
     const u2 = 30 + y1.h - 34, u3 = u2 + (y2 ? y2.h - 34 : 0);
@@ -144,7 +178,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     }
     const y = await yazi(g.adet + ' DESIGNS', 150, PEMBE), z = await yazi('IN ONE SET', 74, YESIL, SIYAH, 1);
     sahneler.push({
-      sure: 3.5, zemin: beyaz, ciz: (t, h) => {
+      sure: hareketli ? 3 : 3.5, zemin: beyaz, ciz: (t, h) => {
         serit.forEach((q, s) => {
           const kay = Math.floor((s % 2 ? 1 : -1) * (t * 230 + 60) + 40 * q.w) % q.w;
           for (let r = 0; r < HH; r++) {
@@ -215,7 +249,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
   }
 
   // --- 5) 100+ bonus hediye
-  {
+  if (g.hediye !== false) {
     const kutuG = await parca(svg('<rect x="20" y="60" width="380" height="270" rx="14" fill="' + PEMBE + '" stroke="' + SIYAH + '" stroke-width="9"/><rect x="178" y="60" width="64" height="270" fill="' + YESIL + '" stroke="' + SIYAH + '" stroke-width="7"/><rect x="24" y="64" width="372" height="26" fill="#000" opacity=".12"/>', 420, 340));
     const kapakG = (a: number) => parca(svg('<g transform="rotate(' + a + ' 240 190)"><path d="M240 100C190 10 90 20 110 80c10 30 80 34 130 24M240 100c50-90 150-80 130-20-10 30-80 34-130 24" fill="' + YESIL + '" stroke="' + SIYAH + '" stroke-width="9" stroke-linejoin="round"/><circle cx="240" cy="98" r="22" fill="' + YESIL + '" stroke="' + SIYAH + '" stroke-width="9"/><rect x="28" y="112" width="424" height="78" rx="12" fill="' + PEMBE + '" stroke="' + SIYAH + '" stroke-width="9"/><rect x="206" y="112" width="68" height="78" fill="' + YESIL + '" stroke="' + SIYAH + '" stroke-width="7"/></g>', 480, 300));
     const [k0, k1] = [await kapakG(0), await kapakG(-16)];
@@ -229,7 +263,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     const y0 = await yazi('100+', 235, YESIL, SIYAH, -4), y1 = await yazi('BONUS DESIGNS', 158, PEMBE, SIYAH, 1), y2 = await yazi('FREE GIFT WITH EVERY SET', 80, SIYAH, '#ffffff', -1), y3 = await yazi('INSTANT DOWNLOAD', 84, YESIL, SIYAH, -1);
     const sol = await boyla(kes[3 % N], 330, 420), sag = await boyla(kes[(N > 4 ? 4 : 1) % N], 330, 420);
     sahneler.push({
-      sure: 3.2, zemin: beyaz, ciz: (t, h) => {
+      sure: hareketli ? 2.85 : 3.2, zemin: beyaz, ciz: (t, h) => {
         const tit = t < 0.5 ? Math.sin(t * 60) * 7 * kis(t / 0.3) : 0;
         koy(h, sol, 8 - (1 - zip((t - 0.7) / 0.5)) * 400, 985 - sol.h); koy(h, sag, 1072 - sag.w + (1 - zip((t - 0.8) / 0.5)) * 400, 985 - sag.h);
         for (const c of kon) {

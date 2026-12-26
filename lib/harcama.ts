@@ -32,7 +32,9 @@ export async function claudeHarcama(is: string, data: any): Promise<void> {
   if (!u) return;
   const girdi = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
   const arama = (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
-  await harcamaYaz('claude', is, girdi * GIRDI + (u.output_tokens || 0) * CIKTI + arama * ARAMA);
+  // claude-haiku-5-5: 1 milyon token icin 0,10$ girdi, 0,50$ cikti
+  const k = /haiku-5/.test(String(data.model || '')) ? 1 / 30 : 1;
+  await harcamaYaz('claude', is, (girdi * GIRDI + (u.output_tokens || 0) * CIKTI) * k + arama * ARAMA);
 }
 
 interface Satir { zaman: number; servis: Servis; is: string; usd: number; adet: number }

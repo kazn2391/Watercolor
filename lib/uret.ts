@@ -1,4 +1,6 @@
 import { supabaseAdmin } from './supabase';
+import { durumKap, satirOku, satirYaz } from './uret-satir';
+import { type HareketIs, EN_AZ, hareketBiten, hareketIlerle, hareketSay, hareketSil } from './hareket-is';
 import { claudeJson } from './claude-json';
 import { kapakYap } from './kapak';
 import { kapakIcinSec } from './kapak-sec';
@@ -46,6 +48,7 @@ export interface Ayar {
   gunSinir: number; // 0: sinir yok, onayli konular bitene kadar cizer
   png: boolean;
   upscale: boolean;
+  hareketli: boolean; // her yeni setten 10 resim hareketli de olur
   denemeOnay: boolean;
   kokId: string;
   sonrakiNo: number | null;
@@ -69,7 +72,7 @@ export interface Konu {
 }
 
 const VARSAYILAN: Ayar = {
-  otomatik: false, otoTaslak: true, gunSinir: 0, png: true, upscale: false, denemeOnay: false, kokId: '', sonrakiNo: null,
+  otomatik: false, otoTaslak: true, gunSinir: 0, png: true, upscale: false, hareketli: false, denemeOnay: false, kokId: '', sonrakiNo: null,
   hedefId: '', hedefAd: '',
 };
 
@@ -92,30 +95,7 @@ export function yasakMi(...metin: string[]): boolean {
 }
 
 // ---------------------------------------------------------------- veri
-export async function satirOku(id: string): Promise<any | null> {
-  const { data, error } = await supabaseAdmin().from('etsy_jobs').select('*').eq('id', id).maybeSingle();
-  if (error) throw new Error('Veritabani: ' + error.message);
-  return data;
-}
-
-export async function satirYaz(id: string, status: string, result: any, error: string | null = null) {
-  const { error: e } = await supabaseAdmin()
-    .from('etsy_jobs')
-    .upsert({ id, status, result, error, steps: [], updated_at: simdi() });
-  if (e) throw new Error('Veritabani: ' + e.message);
-}
-
-/** Durumu SADECE beklenen durumdaysa degistirir. Iki islemden yalniz biri true alir. */
-export async function durumKap(id: string, eski: string, yeni: string): Promise<boolean> {
-  const { data, error } = await supabaseAdmin()
-    .from('etsy_jobs')
-    .update({ status: yeni, error: null, updated_at: simdi() })
-    .eq('id', id)
-    .eq('status', eski)
-    .select('id');
-  if (error) throw new Error('Veritabani: ' + error.message);
-  return !!data && data.length > 0;
-}
+export { satirOku, satirYaz, durumKap };
 
 export async function ayarOku(): Promise<Ayar> {
   const r = await satirOku('uret_ayar');
@@ -443,6 +423,7 @@ export async function resimSonuc(setId: string, no: number, govde: any): Promise
     await copeAt(r.driveId, r.pngId);
     await satirYaz(id, 'tamam', { ...r, url, driveId: yeni, pngId: '', buyuk: false });
     set.kusurlu = (set.kusurlu || []).filter((x: number) => x !== no);
+    await hareketBoz(setId, set);
     set.kapakEski = true;
     await satirYaz(setId, 'hazir', set);
     return;
@@ -659,6 +640,7 @@ export async function yedekleDegistir(setId: string, no: number, yedekNo: number
     set.kapakSira = set.kapakSira.map((x: number) => (x === no ? yedekNo : x));
     set.kapakEski = true;
   }
+  await hareketBoz(setId, set);
   await satirYaz(setId, 'hazir', set);
 }
 
@@ -713,7 +695,7 @@ export async function tekResimHazirla(setId: string, no: number): Promise<void> 
  * cagriya (300 sn) sigmiyordu. Biten resim kayitli kalir, tekrar yapilmaz.
  * Set 'taslak' ya da 'hazirlik' durumunda olmali.
  */
-export async function setHazirla(setId: string, sureMs: number): Promise<{ toplam: number; kalan: number; hata: string }> {
+export async function setHazirla(setId: string, sureMs: number): Promise<{ toplam: number; kalan: number; hata: string; hareket?: boolean }> {
   const bas = Date.now();
   const s = await satirOku(setId);
   if (!s) throw new Error('Set bulunamadi');
@@ -740,13 +722,59 @@ export async function setHazirla(setId: string, sureMs: number): Promise<{ topla
     if (hatalar.length > 0) hata = hatalar[0];
   }
   const son = (await resimleriOku(setId)).filter((x) => !x.result.yedek && x.status === 'tamam');
-  return { toplam: son.length, kalan: son.filter(eksik).length, hata };
+  const kalan = son.filter(eksik).length;
+  // Hareketliler en son: PNG'lerin hepsi hazir olunca
+  if (kalan === 0 && hareketEksik(set, a)) {
+    try {
+      hata = (await setHareket(setId, s.status, set, sureMs - (Date.now() - bas))).hata;
+    } catch (e: any) {
+      hata = String(e.message || e).slice(0, 200);
+    }
+    if (hareketEksik(set, a)) return { toplam: son.length, kalan: 1, hata: hata ? 'Hareketliler: ' + hata : 'Hareketliler hazırlanıyor (' + (await hareketSay(isNo(setId))) + '/10)' , hareket: true };
+  }
+  return { toplam: son.length, kalan, hata };
+}
+
+// ---------------------------------------------------------------- hareketliler
+const isNo = (setId: string) => setId.replace('uret_set_', '');
+/** Bu set hareketli olacak mi: sette ayrica secilmediyse genel ayar gecerli. */
+export const hareketIster = (set: any, a: Ayar): boolean => (typeof set.hareketli === 'boolean' ? set.hareketli : a.hareketli) && set.adet >= 10;
+const hareketEksik = (set: any, a: Ayar) => hareketIster(set, a) && !set.hareket?.tamam;
+
+/** Setin 10 resmini hareketli yapar (Drive'da 'Animated' klasoru). Yarida kalirsa surer. */
+async function setHareket(setId: string, durum: string, set: any, sureMs: number): Promise<{ hata: string }> {
+  if (sureMs < 45000) return { hata: '' };
+  if (!set.hareket) set.hareket = { klasorId: await oauthCreateOrGetSubfolder(set.klasorId, 'Animated'), secili: [], kontrol: 0, tamam: false, adet: 0 } as HareketIs;
+  const adaylar = async () => {
+    const l = (await resimleriOku(setId)).filter((x) => x.status === 'tamam' && !x.result.yedek && !(set.kusurlu || []).includes(x.result.no));
+    // Kapaktakiler (yuzu en iyi gorunenler) once
+    const sira = (no: number) => { const i = (set.kapakSira || []).indexOf(no); return i < 0 ? 99 : i; };
+    return l.sort((x, y) => sira(x.result.no) - sira(y.result.no) || x.result.no - y.result.no).map((x) => ({ no: x.result.no, kaynak: x.result.pngId || x.result.driveId, bak: x.result.driveId }));
+  };
+  return hareketIlerle(isNo(setId), set.hareket, adaylar, () => satirYaz(setId, durum, set), sureMs);
+}
+
+/** Setteki bir resim degisti ya da hareketli istenmiyor: hareketliler silinir, gerekirse yeniden yapilir. */
+async function hareketBoz(setId: string, set: any): Promise<void> {
+  if (!set.hareket) return;
+  await hareketSil(isNo(setId), set.hareket.klasorId);
+  delete set.hareket;
+}
+
+/** Tek set icin hareketli secimini degistirir. */
+export async function setHareketli(setId: string, acik: boolean): Promise<void> {
+  const s = await satirOku(setId);
+  if (!s || s.status !== 'hazir') throw new Error('Bu set su an mesgul ya da taslagi acilmis');
+  if (!acik || s.result.hareket?.adet === 0) await hareketBoz(setId, s.result);
+  await satirYaz(setId, 'hazir', { ...s.result, hareketli: acik });
 }
 
 /** Buyutulmesi ya da PNG'si eksik kalan resim sayisi. 0 ise taslak hemen acilabilir. */
 export async function eksikSay(setId: string): Promise<number> {
   const a = await ayarOku();
-  return (await resimleriOku(setId)).filter((x) => !x.result.yedek && x.status === 'tamam' && ((a.png && !x.result.pngId) || (a.upscale && !x.result.buyuk))).length;
+  const r = (await resimleriOku(setId)).filter((x) => !x.result.yedek && x.status === 'tamam' && ((a.png && !x.result.pngId) || (a.upscale && !x.result.buyuk))).length;
+  const s = await satirOku(setId);
+  return r + (s && hareketEksik(s.result, a) ? 1 : 0);
 }
 
 /** Taslak icin set bilgisi: Drive sayfasi okunmaz, kayitlardan gelir. */
@@ -754,7 +782,12 @@ export async function setDosyalari(setId: string) {
   const s = await satirOku(setId);
   if (!s) throw new Error('Set bulunamadi');
   const satista = (await resimleriOku(setId)).filter((x) => x.status === 'tamam' && !x.result.yedek);
+  // Ilanda yazan sayi gercek dosya sayisidir
+  const h = s.result.hareket;
+  const hareketAdet = hareketIster(s.result, await ayarOku()) && h?.tamam && h.adet >= EN_AZ ? (await hareketBiten(isNo(setId))).length : 0;
   return {
+    isNo: isNo(setId),
+    hareketAdet,
     klasorId: s.result.klasorId as string,
     numara: s.result.numara ? String(s.result.numara) : '',
     tarif: String(s.result.konu.tarif || s.result.ad),

@@ -34,18 +34,23 @@ export function karistir(a: Ham, b: Ham, k: number): Ham {
   return o;
 }
 
-/** Kareleri sirayla cizip mp4 yapar. Hiz sinirli: 15 saniye 4 MB'yi gecmez. */
-export async function kodla(kareCiz: (t: number) => Ham | Promise<Ham>, sure: number): Promise<Buffer> {
-  const cik = path.join(os.tmpdir(), 'video-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.mp4');
+/** Pakette gelen ffmpeg'in yolu. */
+export async function ffmpegYolu(): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  let arac: string = require('@ffmpeg-installer/ffmpeg').path;
-  try { await fs.access(arac, 1); } catch (e) {
+  const arac: string = require('@ffmpeg-installer/ffmpeg').path;
+  try { await fs.access(arac, 1); return arac; } catch (e) {
     // Bazi sunucularda calistirma izni kaybolur: gecici klasore kopyala
     const kop = path.join(os.tmpdir(), 'ffmpeg-paket');
     await fs.copyFile(arac, kop);
     await fs.chmod(kop, 0o755);
-    arac = kop;
+    return kop;
   }
+}
+
+/** Kareleri sirayla cizip mp4 yapar. Hiz sinirli: 15 saniye 4 MB'yi gecmez. */
+export async function kodla(kareCiz: (t: number) => Ham | Promise<Ham>, sure: number): Promise<Buffer> {
+  const cik = path.join(os.tmpdir(), 'video-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.mp4');
+  const arac = await ffmpegYolu();
   const ff = spawn(arac, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', B + 'x' + B, '-r', String(FPS), '-i', '-', '-an', '-c:v', 'libx264', '-crf', '19', '-maxrate', '2100k', '-bufsize', '3500k', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', cik]);
   let hata = '';
   ff.stderr.on('data', (d) => { hata += String(d).slice(0, 300); });

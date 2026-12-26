@@ -35,14 +35,16 @@ export async function siraAdimi(gizli: string): Promise<{ devam: boolean; yazi: 
     if (kalan === 0) { await not(ad + ': resimler hazır, taslağı açılıyor'); return { devam: true, yazi: ad + ' hazirlandi' }; }
     const son = await satirOku(s.id);
     const neden = String(sonuc?.hata || '').slice(0, 200);
-    if (son?.status === 'hazir') {
+    // Hareketliler sirayla cikiyorsa hata degildir, hemen surer
+    const surer = !!sonuc?.hareket && neden.startsWith('Hareketliler hazırlanıyor');
+    if (son?.status === 'hazir' && !surer) {
       // Uc denemede bitmeyen set sirayi tikamasin: hatasi panelde gorunur
       const deneme = (son.result.hazirDeneme || 0) + 1;
       await satirYaz(s.id, 'hazir', { ...son.result, hazirDeneme: deneme >= 3 ? 0 : deneme }, deneme >= 3 ? 'Resimler hazırlanamadı (' + kalan + ' kaldı): ' + neden : null);
     }
     // Yalniz sure yetmediyse hemen surer; hata varsa (kredi gibi) saatlik is yeniden dener
-    await not(ad + ': ' + kalan + ' resim kaldı' + (neden ? '. ' + neden : ', sürüyor'), !!neden);
-    return { devam: !neden, yazi: ad + ' ' + kalan + ' kaldi' };
+    await not(ad + ': ' + (sonuc?.hareket ? (neden || 'hareketliler hazırlanıyor') : kalan + ' resim kaldı' + (neden ? '. ' + neden : ', sürüyor')), !!neden && !surer);
+    return { devam: !neden || surer, yazi: ad + ' ' + kalan + ' kaldi' };
   }
 
   await not(ad + ': Etsy taslağı açılıyor');

@@ -25,6 +25,8 @@ import {
   yasakMi,
   satirOku,
   iptalTarz,
+  setHareketli,
+  hareketIster,
   type Konu,
 } from '@/lib/uret';
 import { siraBaslat, siradaMi } from '@/lib/uret-sira';
@@ -58,8 +60,11 @@ export async function GET(req: Request) {
       sirada: acik.filter(siradaMi).length,
       sonIs: tur?.result || null,
       setler: setler.map((s) => {
-        const { sahneler, ...kalan } = s.result || {};
-        return { id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ...kalan, iptal: iptalTarz(s.result?.konu) };
+        const { sahneler, hareket: h, ...kalan } = s.result || {};
+        return {
+          id: s.id, status: s.status, error: s.error, updatedAt: s.updated_at, ...kalan, iptal: iptalTarz(s.result?.konu),
+          hareketli: hareketIster(s.result || {}, ayar), hareket: h ? { adet: h.adet, tamam: h.tamam, klasorId: h.klasorId, not: h.not || '' } : null,
+        };
       }),
       resimler: resimler.map((x) => ({
         no: x.result.no, tr: x.result.tr, url: x.result.url, driveId: x.result.driveId || '',
@@ -149,6 +154,11 @@ export async function POST(req: Request) {
         await yedekleDegistir(g.setId, Number(g.no), Number(g.yedekNo));
         return NextResponse.json({ ok: true });
 
+      case 'hareketli':
+        if (!setMi(g.setId)) return hata('Set yok');
+        await setHareketli(g.setId, g.acik === true);
+        return NextResponse.json({ ok: true });
+
       case 'taslak_sifirla':
         if (!setMi(g.setId)) return hata('Set yok');
         await taslakSifirla(g.setId);
@@ -181,7 +191,7 @@ export async function POST(req: Request) {
 
       case 'ayar': {
         const yama: any = {};
-        for (const a of ['otomatik', 'otoTaslak', 'png', 'upscale', 'denemeOnay'] as const) if (typeof g[a] === 'boolean') yama[a] = g[a];
+        for (const a of ['otomatik', 'otoTaslak', 'png', 'upscale', 'hareketli', 'denemeOnay'] as const) if (typeof g[a] === 'boolean') yama[a] = g[a];
         if ([0, 1, 2, 4, 6].includes(g.gunSinir)) yama.gunSinir = g.gunSinir;
         if (g.sonrakiNo === null || (Number.isInteger(g.sonrakiNo) && g.sonrakiNo > 0)) yama.sonrakiNo = g.sonrakiNo;
         return NextResponse.json({ ayar: await ayarYaz(yama) });

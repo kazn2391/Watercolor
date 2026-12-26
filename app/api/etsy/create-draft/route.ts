@@ -23,6 +23,8 @@ import { kapakYap } from '@/lib/kapak';
 import { kapakIcinSec } from '@/lib/kapak-sec';
 import { taslakKilitle, taslakSonuc, setHazirla, setDosyalari } from '@/lib/uret';
 import { klasorAdla } from '@/lib/uret-hedef';
+import { hareketYazi } from '@/lib/hareket';
+import { hareketVideoda } from '@/lib/hareket-is';
 import {
   createDraftListing,
   uploadListingImage,
@@ -313,6 +315,7 @@ export async function POST(req: Request) {
     if (uretSetId) {
       const h = await setHazirla(uretSetId, 150000);
       if (h.kalan > 0) {
+        if (h.hareket) throw new Error((h.hata || 'Hareketliler hazırlanıyor') + '. Biraz sonra tekrar bas, kaldigi yerden surer.');
         throw new Error(
           'Resimlerin ' + (h.toplam - h.kalan) + '/' + h.toplam + ' tanesi buyutuldu. Kalanlar icin tekrar bas, biten yeniden yapilmaz.' +
           (h.hata ? ' (' + h.hata + ')' : '')
@@ -492,6 +495,11 @@ export async function POST(req: Request) {
       folderNumber,
       productType,
     });
+    if (uretSet && uretSet.hareketAdet > 0) {
+      // PNG ve JPG onde kalir: hareketli yalniz sonda gecer (1 etiket, baslik sonu, aciklama sonu)
+      Object.assign(seo, hareketYazi(seo, uretSet.hareketAdet, true));
+      log('Hareketli: ' + uretSet.hareketAdet + ' adet, yaziya eklendi');
+    }
     log('[' + elapsed() + '] SEO uretildi: ' + seo.title.slice(0, 55));
 
     // ===== UPSCALE: SEO gelir gelmez basla, PNG hala arka planda kosuyor =====
@@ -626,7 +634,10 @@ export async function POST(req: Request) {
       const girdi = await setVideoHazirla(
         folder.images.length,
         async (i) => (upscaleApplied && upscaledBuffers[i]) || allImageBuffers[i] || (await dosyaIndir(folder.images[i].id)),
-        { satir1: vSatir1, satir2: vSatir2, adet: folder.imageCount, png: finalHasPngSubfolder }
+        {
+          satir1: vSatir1, satir2: vSatir2, adet: folder.imageCount, png: finalHasPngSubfolder,
+          ...(uretSet && uretSet.hareketAdet > 0 ? { hareket: await hareketVideoda(uretSet.isNo), hareketAdet: uretSet.hareketAdet } : {}),
+        }
       );
       return { ok: true, buf: await setVideoIste(girdi, videoSuresi()) };
     })().catch((e: any) => ({ ok: false, err: String(e.message || e).slice(0, 200) }));

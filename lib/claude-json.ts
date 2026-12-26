@@ -51,7 +51,7 @@ export function jsonBul(metin: string, anahtar?: string): any {
 /** Claude'a sorar, JSON cevap doner. Bozuk cevapta bir kez daha dener. */
 export async function claudeJson(
   icerik: any,
-  opt: { maxTokens?: number; tools?: any[]; anahtar?: string; is?: string } = {}
+  opt: { maxTokens?: number; tools?: any[]; anahtar?: string; is?: string; model?: string } = {}
 ): Promise<any> {
   let sonHata = '';
   let onceki = '';
@@ -73,7 +73,7 @@ export async function claudeJson(
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: MODEL,
+          model: opt.model || MODEL,
           max_tokens: opt.maxTokens || 2000,
           messages: mesajlar,
           ...(opt.tools && !onceki ? { tools: opt.tools } : {}),

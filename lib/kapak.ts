@@ -43,12 +43,10 @@ export async function zeminTemiz(b: Buffer): Promise<boolean> {
 }
 
 /** Beyaz zemini kenardan iceri dogru siler, kucuk lekeleri atar, kirpar. */
-export async function zeminiKes(girdi: Buffer, boy: number = 1500): Promise<Kesik> {
-  const { data, info } = await sharp(girdi)
-    .flatten({ background: '#ffffff' })
-    .resize(boy, boy, { fit: 'inside' })
-    .modulate({ saturation: 1.2 })
-    .sharpen({ sigma: 1.2 })
+export async function zeminiKes(girdi: Buffer, boy: number = 1500, oldugu: boolean = false): Promise<Kesik> {
+  const kucuk = sharp(girdi).flatten({ background: '#ffffff' }).resize(boy, boy, { fit: 'inside' });
+  // oldugu: renk ve cerceve degismez (hareketli icin: noktalar kaymasin)
+  const { data, info } = await (oldugu ? kucuk : kucuk.modulate({ saturation: 1.2 }).sharpen({ sigma: 1.2 }))
     .removeAlpha()
     .toColourspace('srgb')
     .raw()
@@ -156,6 +154,7 @@ export async function zeminiKes(girdi: Buffer, boy: number = 1500): Promise<Kesi
     }
   }
   if (x1 < x0) throw new Error('Kapak: resim bos gorunuyor');
+  if (oldugu) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
   const kw = x1 - x0 + 1;
   const kh = y1 - y0 + 1;
   const png = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })

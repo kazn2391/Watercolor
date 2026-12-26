@@ -338,6 +338,19 @@ export default function UretSayfasi() {
                   </div>
                 )}
 
+                {s.adet >= 10 && (s.status === 'hazir' || (s.hareket && s.hareket.adet > 0)) && (
+                  <div style={{ background: '#f9f5ef', borderRadius: 10, padding: 12, marginTop: 12, fontSize: 14 }}>
+                    {s.status === 'hazir' ? (
+                      <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 32 }}>
+                        <input type="checkbox" checked={!!s.hareketli} disabled={!!is || mesgul} onChange={(e) => yap('hrk', { is: 'hareketli', setId: s.id, acik: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
+                        <span><b>Bu sette 10 resim hareketli olsun</b></span>
+                      </label>
+                    ) : <b>{s.hareket.adet} hareketli var</b>}
+                    {s.hareket?.not && <div style={{ color: '#a60', marginTop: 4 }}>{s.hareket.not}</div>}
+                    {s.hareket?.adet > 0 && <a href={'https://drive.google.com/drive/folders/' + s.hareket.klasorId} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '8px 0 0' }}>Hareketlileri Drive’da gör</a>}
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                   {s.klasorId && <a href={'https://drive.google.com/drive/folders/' + s.klasorId} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#eee', '#222'), textDecoration: 'none' }}>Drive’da aç</a>}
                   {s.status === 'hazir' && s.adet >= 10 && <button style={dugme('#1b7f3b')} disabled={!!is || mesgul || !!s.kapakEski} onClick={taslakAc}>Etsy taslağı aç</button>}
@@ -362,6 +375,10 @@ export default function UretSayfasi() {
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
           <input type="checkbox" checked={!!a.otoTaslak} disabled={!a.denemeOnay || !!is} onChange={(e) => yap('ayar', { is: 'ayar', otoTaslak: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
           <span><b>Hazır setlerin taslağını kendin aç</b><br /><span style={{ fontSize: 13, color: '#777' }}>Hazır olan her set sırayla Etsy taslağına gider, sayı sınırı yok. Yayınlamaz.</span></span>
+        </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
+          <input type="checkbox" checked={!!a.hareketli} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', hareketli: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
+          <span><b>Setler hareketli olsun</b><br /><span style={{ fontSize: 13, color: '#777' }}>İşaretliyken taslağı açılacak her setten 10 resim hareketli de olur (GIF + MP4), video onlarla başlar. Set başına genelde 1-2 sent, en çok 8 sent. Tek seti ayrıca seçmek için sete dokun.</span></span>
         </label>
         <label htmlFor="gun-sinir" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde en çok kaç set çizsin?</label>
         <select id="gun-sinir" value={a.gunSinir} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunSinir: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>

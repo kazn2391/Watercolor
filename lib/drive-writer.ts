@@ -171,3 +171,17 @@ export async function serviceKlasorIci(folderId: string): Promise<{ id: string; 
   } while (pageToken && o.length < 5000);
   return o;
 }
+
+/** Klasorun icindeki dosya ve alt klasorler (adiyla sirali). */
+export async function serviceIcerik(folderId: string): Promise<{ id: string; name: string; mimeType: string }[]> {
+  if (!/^[\w-]{10,}$/.test(folderId)) throw new Error('Drive klasor numarasi hatali');
+  const drive = getDrive();
+  const hepsi: { id: string; name: string; mimeType: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const r: any = await drive.files.list({ q: "'" + folderId + "' in parents and trashed=false", fields: 'nextPageToken, files(id, name, mimeType)', pageSize: 1000, orderBy: 'name_natural', pageToken });
+    for (const f of r.data.files || []) hepsi.push({ id: f.id, name: f.name || '', mimeType: f.mimeType || '' });
+    pageToken = r.data.nextPageToken || undefined;
+  } while (pageToken && hepsi.length < 3000);
+  return hepsi;
+}
