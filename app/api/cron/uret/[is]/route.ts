@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { ayarOku, konularOku, konularYaz, konuSec, satirOku, setAc, setCiz, setleriOku, CIZILEN } from '@/lib/uret';
 import { EN_COK_ADIM, siraAdimi, siraBaslat } from '@/lib/uret-sira';
+import { satanBaslat } from '@/lib/hareket-ilan';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -59,6 +60,7 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
 
     if (/^tur\d+$/.test(params.is)) {
       const adim = Number(new URL(req.url).searchParams.get('z')) || 1;
+      if (adim === 1) waitUntil(satanBaslat());
       const r = await siraAdimi(gizli, { ilk: adim === 1, yalnizTamamla: !ayar.otomatik && !taslakIsi });
       if (r.devam && adim < EN_COK_ADIM) waitUntil(siraBaslat(gizli, adim + 1));
       return NextResponse.json(r);

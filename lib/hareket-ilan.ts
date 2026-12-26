@@ -5,7 +5,8 @@ import { downloadDriveFile, extractFolderId, readDriveFolder } from './drive-rea
 import { type DriveKlasor, serviceIcerik } from './drive-writer';
 import { oauthCreateOrGetSubfolder, oauthDeleteFile, oauthKlasorAc, oauthKlasorVarMi, oauthUploadFileToDrive } from './drive-oauth-writer';
 import { klasorleriOku } from './uret-hedef';
-import { API, cevap, ilanOku, numaralar, sayiBul, turBul } from './kapak-yenile';
+import { API, cevap, ilanOku, kapakDuzelt, kapakGeriAl, kapakHazirla, kapakKoy, numaralar, sayiBul, turBul } from './kapak-yenile';
+import { ilkBes, satanlar } from './satanlar';
 import { setVideoHazirla, setVideoIste } from './set-video';
 import { hareketYazi } from './hareket';
 import { type Aday, EN_AZ, hareketBiten, hareketIlerle, hareketSay, hareketSil, hareketVideoda } from './hareket-is';
@@ -29,7 +30,7 @@ export async function ilanlariOku(): Promise<any[]> {
   return data || [];
 }
 
-export async function ilanEkle(metin: string): Promise<{ eklenen: number; atlanan: number }> {
+export async function ilanEkle(metin: string, kapakli: boolean = false): Promise<{ eklenen: number; atlanan: number }> {
   const l = numaralar(metin);
   if (!l.length) throw new Error('İlan linki bulamadım. Etsy’de ilanı aç, Paylaş → Linki kopyala de, buraya yapıştır.');
   if (l.length > EN_COK) throw new Error('Bir seferde en çok ' + EN_COK + ' ilan. Şimdi ' + l.length + ' tane var.');
@@ -37,7 +38,7 @@ export async function ilanEkle(metin: string): Promise<{ eklenen: number; atlana
   for (const no of l) {
     const v = await satirOku('hrk_' + no);
     if (v && v.status !== 'hata') { atlanan++; continue; }
-    await satirYaz('hrk_' + no, 'bekliyor', { ...(v?.result || {}), listingId: no, tur: 0 });
+    await satirYaz('hrk_' + no, 'bekliyor', { ...(v?.result || {}), listingId: no, tur: 0, kapakli });
     eklenen++;
   }
   return { eklenen, atlanan };
@@ -93,6 +94,17 @@ export function videoAdi(baslik: string): [string, string] {
   return [a || 'CLIPART', kalan && kalan.length <= 18 ? kalan : a ? 'CLIPART' : 'SET'];
 }
 
+const kpk = (r: any) => 'kpk_' + r.listingId;
+/** Ana resmi hazirlar. Olmazsa hareketliler yine kullanilir, nedeni kartta yazar. */
+async function kapakYap_(r: any): Promise<void> {
+  const k = await satirOku(kpk(r));
+  if (k && ['hazir', 'degisti'].includes(k.status)) return;
+  await satirYaz(kpk(r), 'bekliyor', { ...(k?.result || {}), listingId: r.listingId });
+  await kapakHazirla(kpk(r));
+  // Ilan resimleri kapaga uygun degilse Drive klasorunden denenir
+  if ((await satirOku(kpk(r)))?.status === 'hata' && r.klasor) await kapakDuzelt(kpk(r), { drive: 'https://drive.google.com/drive/folders/' + r.klasor }).catch(() => {});
+}
+
 /** Bir ilani bir adim ilerletir. true: is bitmedi, yeniden cagir. */
 export async function ilanIlerle(id: string): Promise<boolean> {
   if (!(await durumKap(id, 'bekliyor', 'yapiliyor'))) return false;
@@ -146,6 +158,12 @@ export async function ilanIlerle(id: string): Promise<boolean> {
       const v = await setVideoIste(girdi, Math.min(115000, SURE + 15000 - (Date.now() - bas)));
       r.video = await oauthUploadFileToDrive(await videoKlasoru(), r.listingId + ' - animated video.mp4', v, 'video/mp4');
     }
+    // Yeni ana resim (istendiyse): Kapak Yenile ile ayni is, ayni kayit
+    if (r.kapakli && !r.kapakTamam) {
+      if (SURE - (Date.now() - bas) < 120000) { r.durum = 'Ana resim hazırlanıyor'; await satirYaz(id, 'bekliyor', r); return true; }
+      await kapakYap_(r);
+      r.kapakTamam = true;
+    }
     const y = hareketYazi({ title: i.baslik, tags: i.etiketler, description: i.aciklama }, r.adet, false);
     r.yeni = { baslik: y.title, etiketler: y.tags };
     r.eski = { baslik: i.baslik, etiketler: i.etiketler };
@@ -176,6 +194,25 @@ export async function zincir(adim: number): Promise<void> {
   try { await fetch(SITE + '/api/hareket/sira?z=' + adim, { headers: { authorization: 'Bearer ' + gizli }, cache: 'no-store', signal: AbortSignal.timeout(5000) }); } catch (e) { /* cevap beklenmez */ }
 }
 
+/** Kursat'in istedigi: en cok satan 5 ilan bir kez kendiliginden HAZIRLANIR (Etsy'de degismez). */
+export async function ilkSatanlar(): Promise<void> {
+  const v = (await satirOku('satan_ilk'))?.result || { deneme: 0 };
+  if (v.bitti || v.deneme >= 3) return;
+  await satirYaz('satan_ilk', 'done', { ...v, deneme: v.deneme + 1 });
+  try {
+    const l = ilkBes((await satanlar(true)).liste);
+    if (l.length) await ilanEkle(l.map((x) => x.id).join(' '), true);
+    await satirYaz('satan_ilk', 'done', { bitti: true, deneme: v.deneme + 1, idler: l.map((x) => x.id) });
+  } catch (e: any) {
+    await satirYaz('satan_ilk', 'done', { deneme: v.deneme + 1, hata: String(e.message || e).slice(0, 250) });
+  }
+}
+export async function satanBaslat(): Promise<void> {
+  const v = (await satirOku('satan_ilk'))?.result;
+  if (v?.bitti || v?.deneme >= 3 || !process.env.CRON_SECRET) return;
+  try { await fetch(SITE + '/api/hareket/sira?satan=1', { headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, cache: 'no-store', signal: AbortSignal.timeout(5000) }); } catch (e) { /* cevap beklenmez */ }
+}
+
 export async function ilanTekrar(id: string, drive?: string): Promise<void> {
   const v = await satirOku(id);
   if (!v || !['hata', 'hazir'].includes(v.status)) throw new Error('Bu ilan şu an işleniyor');
@@ -183,7 +220,7 @@ export async function ilanTekrar(id: string, drive?: string): Promise<void> {
     if (!extractFolderId(drive)) throw new Error('Bu bir Drive klasör linki değil');
     await temizle(v);
   }
-  const r = drive ? { listingId: v.result.listingId, drive } : { ...v.result, ...(v.result.hareket?.tamam && !v.result.hareket.adet ? { hareket: undefined } : {}) };
+  const r = drive ? { listingId: v.result.listingId, drive, kapakli: !!v.result.kapakli } : { ...v.result, ...(v.result.hareket?.tamam && !v.result.hareket.adet ? { hareket: undefined } : {}) };
   if (!drive && v.result.hareket?.tamam && !v.result.hareket.adet) await temizle(v);
   await satirYaz(id, 'bekliyor', { ...r, tur: 0 });
 }
@@ -229,7 +266,8 @@ const videoKoy = (r: any, ek: (f: FormData) => void) => withEtsyTokenRetry(r.duk
   return Number(d.video_id) || 0;
 });
 
-export async function ilanaKoy(id: string): Promise<void> {
+/** kapakDa: hazir olan yeni ana resim de konur. Donen yazi varsa ana resim konamamistir. */
+export async function ilanaKoy(id: string, kapakDa: boolean = false): Promise<string> {
   if (!(await durumKap(id, 'hazir', 'yukleniyor'))) throw new Error('Bu ilan hazır değil ya da şu an yükleniyor');
   const r = (await satirOku(id)).result;
   let videoDegisti = false;
@@ -248,6 +286,8 @@ export async function ilanaKoy(id: string): Promise<void> {
     await yaziKoy(r, { title: y.title, tags: y.tags, description: y.description });
     r.degisti = Date.now(); r.konmustu = true; r.goruntulenme = i.goruntulenme; r.favori = i.favori;
     await satirYaz(id, 'degisti', r);
+    if (!kapakDa) return '';
+    try { await kapakKoy(kpk(r)); return ''; } catch (e: any) { return 'Video ve yazı kondu, ana resim konamadı: ' + String(e.message || e).slice(0, 160); }
   } catch (e: any) {
     // Yarim kalmasin: video degistiyse eskisi geri baglanir
     if (videoDegisti) {
@@ -278,6 +318,7 @@ export async function ilanGeriAl(id: string): Promise<void> {
       if (simdi) await videoSil(r, simdi);
       if (r.eski.video) await videoKoy(r, (f) => f.append('video_id', String(r.eski.video)));
     }
+    if ((await satirOku(kpk(r)))?.status === 'degisti' && r.kapakli) await kapakGeriAl(kpk(r));
     delete r.degisti; delete r.yeniVideo;
     await satirYaz(id, 'hazir', r);
   } catch (e: any) {

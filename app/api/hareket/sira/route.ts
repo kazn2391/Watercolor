@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
-import { siraIsle, zincir } from '@/lib/hareket-ilan';
+import { ilkSatanlar, siraIsle, zincir } from '@/lib/hareket-ilan';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -12,6 +12,7 @@ export async function GET(req: Request) {
   if (!gizli || req.headers.get('authorization') !== 'Bearer ' + gizli) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const adim = Number(new URL(req.url).searchParams.get('z')) || 1;
   try {
+    if (new URL(req.url).searchParams.get('satan')) { await ilkSatanlar(); waitUntil(zincir(1)); return NextResponse.json({ ok: true }); }
     const devam = await siraIsle();
     if (devam && adim < 40) waitUntil(zincir(adim + 1));
     return NextResponse.json({ devam });

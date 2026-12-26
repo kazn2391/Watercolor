@@ -14,6 +14,7 @@ function Ilan({ k, pw, mesgul, yap }: { k: any; pw: string; mesgul: string; yap:
   const [drive, setDrive] = useState('');
   const [video, setVideo] = useState('');
   const [vMesaj, setVMesaj] = useState('');
+  const [kapakDa, setKapakDa] = useState(true);
   useEffect(() => () => { if (video) URL.revokeObjectURL(video); }, [video]);
   const kapali = !!mesgul || ['yapiliyor', 'yukleniyor'].includes(k.status);
   const gun = k.degisti ? Math.floor((Date.now() - k.degisti) / 86400000) : 0;
@@ -47,13 +48,33 @@ function Ilan({ k, pw, mesgul, yap }: { k: any; pw: string; mesgul: string; yap:
           {k.klasor && <a href={'https://drive.google.com/drive/folders/' + k.klasor} target="_blank" rel="noopener noreferrer" style={{ display: 'block', fontSize: 14, padding: '12px 0 0' }}>{k.adet} hareketliyi Drive’da gör</a>}
         </div>
       )}
+      {k.yeniKapak && (k.status === 'hazir' || k.status === 'degisti') && (
+        <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+          {([['Eski ana resim', k.eskiKapak], ['Yeni ana resim', k.yeniKapak]] as const).map(([ad, src]) => (
+            <figure key={ad} style={{ margin: 0, flex: 1, minWidth: 0 }}>
+              <a href={src} target="_blank" rel="noopener noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt={ad} style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 12, display: 'block', background: '#f3efe9' }} />
+              </a>
+              <figcaption style={{ fontSize: 13, color: '#666', marginTop: 4, textAlign: 'center' }}>{ad}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {k.kapakDurum === 'hata' && k.status === 'hazir' && <p style={{ color: '#a60', fontSize: 14, margin: '10px 0 0' }}>Yeni ana resim olmadı: {k.kapakHata}</p>}
       {k.status === 'hazir' && (
         <>
+          {k.kapakDurum === 'hazir' && (
+            <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
+              <input type="checkbox" checked={kapakDa} disabled={kapali} onChange={(e) => setKapakDa(e.target.checked)} style={{ width: 22, height: 22, flexShrink: 0 }} />
+              <span style={{ fontSize: 14 }}><b>Ana resmi de değiştir</b><br /><span style={{ color: '#666' }}>Yazısını düzeltmek için <a href="/admin/kapak">Kapak Yenile</a></span></span>
+            </label>
+          )}
           <p style={{ fontSize: 14, color: '#444', margin: '12px 0 0' }}>
             Etsy’de değişecekler: yeni video, <b>1 etiket</b>, açıklamanın sonu{k.yeniBaslik ? <> ve başlığın sonu.<br /><span style={{ color: '#666' }}>{k.yeniBaslik}</span></> : '. Başlıkta yer yok, ona dokunulmaz.'}
           </p>
           {k.goruntulenme !== undefined && <p style={{ fontSize: 13, color: '#555', margin: '8px 0 0' }}>Bu ilan: {k.goruntulenme.toLocaleString('tr-TR')} görüntülenme, {k.favori.toLocaleString('tr-TR')} favori.</p>}
-          <button style={{ ...dugme(YESIL), width: '100%', marginTop: 12, opacity: kapali ? 0.6 : 1 }} disabled={kapali} onClick={() => yap('koy' + k.id, { is: 'koy', id: k.id })}>{mesgul === 'koy' + k.id ? 'Etsy’ye gidiyor…' : 'Etsy’deki ilana koy'}</button>
+          <button style={{ ...dugme(YESIL), width: '100%', marginTop: 12, opacity: kapali ? 0.6 : 1 }} disabled={kapali} onClick={() => yap('koy' + k.id, { is: 'koy', id: k.id, kapak: kapakDa && k.kapakDurum === 'hazir' })}>{mesgul === 'koy' + k.id ? 'Etsy’ye gidiyor…' : 'Etsy’deki ilana koy'}</button>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>{sil}</div>
         </>
       )}
@@ -87,6 +108,9 @@ export default function HareketSayfasi() {
   const [metin, setMetin] = useState('');
   const [mesaj, setMesaj] = useState('');
   const [is, setIs] = useState('');
+  const [kapakli, setKapakli] = useState(false);
+  const [satan, setSatan] = useState<any>(null);
+  const [secili, setSecili] = useState<number[]>([]);
 
   useEffect(() => { try { setPw(localStorage.getItem(PW_KEY) || ''); } catch (e) {} }, []);
   const oku = useCallback(async (sifre: string) => {
@@ -115,7 +139,10 @@ export default function HareketSayfasi() {
       const r = await fetch('/api/hareket', { method: 'POST', headers: { 'x-admin-key': pw, 'Content-Type': 'application/json' }, body: JSON.stringify(govde) });
       const d = await r.json().catch(() => ({ error: 'Sunucu cevap vermedi, sayfayı yenile' }));
       if (!r.ok) throw new Error(d.error || 'Hata');
-      if (govde.is === 'ekle') { setMetin(''); setMesaj((d.eklenen ? 'Başladı, ilan başına 3-5 dakika. Sayfayı kapatabilirsin.' : '') + (d.atlanan ? ' ' + d.atlanan + ' ilan zaten listede.' : '')); }
+      if (d.uyari) { setMesaj(d.uyari); ok = false; }
+      if (govde.is === 'satanlar') { setSatan(d); setSecili(d.secili); }
+      if (govde.is === 'ekle') {
+        setSatan(null); setMetin(''); setMesaj((d.eklenen ? 'Başladı, ilan başına 3-5 dakika. Sayfayı kapatabilirsin.' : '') + (d.atlanan ? ' ' + d.atlanan + ' ilan zaten listede.' : '')); }
     } catch (e: any) { setMesaj(e.message); ok = false; }
     await oku(pw);
     setIs('');
@@ -146,8 +173,33 @@ export default function HareketSayfasi() {
       <section style={kart}>
         <label htmlFor="hrk-link" style={{ fontSize: 16, fontWeight: 700 }}>Etsy ilan linkleri</label>
         <textarea id="hrk-link" rows={4} value={metin} onChange={(e) => setMetin(e.target.value)} style={{ ...girdi, margin: '8px 0', resize: 'vertical' }} />
-        <button style={{ ...dugme(PEMBE), width: '100%', opacity: !metin.trim() ? 0.6 : 1 }} disabled={!!is || !metin.trim()} onClick={() => yap('ekle', { is: 'ekle', metin })}>{is === 'ekle' ? 'Ekleniyor…' : 'Hareketlileri hazırla'}</button>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 40, marginBottom: 8, fontSize: 15 }}>
+          <input type="checkbox" checked={kapakli} onChange={(e) => setKapakli(e.target.checked)} style={{ width: 22, height: 22, flexShrink: 0 }} />
+          Yeni ana resim de yap
+        </label>
+        <button style={{ ...dugme(PEMBE), width: '100%', opacity: !metin.trim() ? 0.6 : 1 }} disabled={!!is || !metin.trim()} onClick={() => yap('ekle', { is: 'ekle', metin, kapak: kapakli })}>{is === 'ekle' ? 'Ekleniyor…' : 'Hareketlileri hazırla'}</button>
         <p style={{ fontSize: 13, color: '#666', margin: '10px 0 0' }}>10 hareketliyi ve yeni videoyu hazırlar. Etsy’deki ilan sen düğmeye basınca değişir. Bir seferde en çok 10 link.</p>
+      </section>
+      <section style={kart}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px' }}>En çok satanlar</h2>
+        {!satan ? (
+          <button style={{ ...dugme('#eee', '#222'), width: '100%' }} disabled={!!is} onClick={() => yap('satan', { is: 'satanlar' })}>{is === 'satan' ? 'Satışlara bakılıyor…' : 'Son 12 ayda en çok satanları göster'}</button>
+        ) : (
+          <>
+            {satan.liste.map((x: any) => {
+              const var_ = l.some((k) => k.listingId === x.id);
+              return (
+                <label key={x.id} style={{ display: 'flex', gap: 10, alignItems: 'center', borderTop: '1px solid #eee', padding: '10px 0', opacity: var_ ? 0.55 : 1 }}>
+                  <input type="checkbox" checked={secili.includes(x.id) && !var_} disabled={var_ || (!secili.includes(x.id) && secili.length >= 10)} onChange={(e) => setSecili(e.target.checked ? [...secili, x.id] : secili.filter((n) => n !== x.id))} style={{ width: 22, height: 22, flexShrink: 0 }} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {x.resim && <img src={x.resim} alt="" style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} />}
+                  <span style={{ minWidth: 0, fontSize: 14 }}><b>{x.adet} satış</b> · ${x.fiyat.toFixed(2)}{var_ ? ' · aşağıda' : x.neden ? ' · ' + x.neden : ''}<br /><span style={{ color: '#555', overflowWrap: 'anywhere' }}>{x.baslik.slice(0, 70)}</span></span>
+                </label>
+              );
+            })}
+            {(() => { const n = secili.filter((q) => !l.some((k) => k.listingId === q)); return <button style={{ ...dugme(PEMBE), width: '100%', marginTop: 8, opacity: n.length ? 1 : 0.6 }} disabled={!!is || !n.length} onClick={() => yap('ekle', { is: 'ekle', metin: n.join(' '), kapak: true })}>Seçilen {n.length} ilanı hazırla (hareketli + ana resim)</button>; })()}
+          </>
+        )}
       </section>
       {l.map((k) => <Ilan key={k.id} k={k} pw={pw} mesgul={is} yap={yap} />)}
     </div>
