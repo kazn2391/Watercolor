@@ -2,7 +2,8 @@ import sharp from 'sharp';
 import { supabaseAdmin } from './supabase';
 import { getEtsyApiKeyHeader, getEtsyShopId } from './etsy-auth';
 import { createDraftListing, findTaxonomyIdForMode, uploadListingFile, uploadListingImage } from './etsy-listing';
-import { API } from './kapak-yenile';
+import { API, ilanOku } from './kapak-yenile';
+import { grupAdi, gruplar, NASIL, resimHazirla } from './bundle-resim';
 import { rewritePdfDownloadLink } from './pdf-rewrite';
 import { AI_DISCLOSURE_NOTE } from './ai-seo';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
@@ -77,7 +78,7 @@ export async function bundleListesi() {
         id: b.id, ad: b.ad, tr: b.tr, vaat: b.vaat, fiyat: b.fiyat, set: p.set, cizim: p.cizim, png: p.png, yeterli: p.cizim >= b.vaat,
         gruplar: p.gruplar.map((g) => ({ ad: g.ad, set: g.setler.length })),
         klasorId: r.klasorId || '', dizili: r.dizili || 0, tamam: !!r.tamam, hata: x?.error || '', mesgul: x?.status === 'mesgul',
-        listingId: r.listingId || 0, resim: r.resim || 0, taslakTamam: !!r.taslakTamam,
+        listingId: r.listingId || 0, resim: r.resim || 0, taslakTamam: !!r.taslakTamam, ek: (r.ek || []).length,
         resimHazir: a.klasorler.some((q) => q.name.trim() === b.ad && q.parents.some((y) => resimKok.includes(y))),
       };
     }),
@@ -241,9 +242,59 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
   }
 }
 
+// ---------------------------------------------------------------- Alt klasor resimleri
+const EN_COK_RESIM = 20; // Etsy siniri
+
+async function paketSatiri(id: string): Promise<any> {
+  const r = (await satirOku(satirId(bundleBul(id).id)))?.result || {};
+  if (!r.klasorId || !r.tamam) throw new Error('Önce kısayolları diz');
+  return r;
+}
+
+/** Hangi resimler yapilabilir, hangileri ilanda, kac yer var. */
+export async function resimListesi(id: string): Promise<{ resimler: { id: string; ad: string; var: boolean }[]; yer: number }> {
+  const r = await paketSatiri(id);
+  if (!r.listingId) throw new Error('Önce Etsy taslağını aç');
+  const [g, ilan] = await Promise.all([gruplar(r.klasorId), ilanOku(r.listingId)]);
+  const ek: string[] = r.ek || [];
+  return {
+    resimler: [...g.map((x) => ({ id: x.id, ad: x.ad.replace(/^\d+ - /, '') })), { id: NASIL, ad: 'Nasıl indirilir' }].map((x) => ({ ...x, var: ek.includes(x.id) })),
+    yer: Math.max(0, EN_COK_RESIM - ilan.resimler.length),
+  };
+}
+
+/** Onizleme: Etsy'ye bir sey gitmez. Cizim numaralari geri doner, begenilirse ayni resim kurulur. */
+export async function resimBak(id: string, grup: string, tohum: number): Promise<{ dosyalar: string[]; resim: string }> {
+  const h = await resimHazirla((await paketSatiri(id)).klasorId, grup, tohum);
+  return { dosyalar: h.dosyalar, resim: 'data:image/jpeg;base64,' + (await sharp(h.resim).resize(900, 900).jpeg({ quality: 78 }).toBuffer()).toString('base64') };
+}
+
+/** Kursat'in gordugu resmi ilanin sonuna ekler. Ayni alt klasorun resmi iki kez eklenmez. */
+export async function resimEkle(id: string, grup: string, dosyalar: string[]): Promise<{ zaten: boolean }> {
+  const b = bundleBul(id), r = await kilitle(id);
+  let hata: string | null = null;
+  try {
+    if (!r.listingId || !r.klasorId) throw new Error('Önce Etsy taslağını aç');
+    r.ek = r.ek || [];
+    if (r.ek.includes(grup)) return { zaten: true };
+    const sayi = (await ilanOku(r.listingId)).resimler.length;
+    if (sayi >= EN_COK_RESIM) throw new Error('Etsy bir ilana en çok ' + EN_COK_RESIM + ' resim alıyor, yer kalmadı');
+    const h = await resimHazirla(r.klasorId, grup, 0, dosyalar);
+    const alt = grup === NASIL ? 'How to download the ' + b.baslik.split('|')[0].trim() : grupAdi(h.ad).toLowerCase() + ' clipart from the ' + b.baslik.split('|')[0].trim();
+    await uploadListingImage(r.listingId, h.resim, sayi + 1, alt.slice(0, 250), 'shop1');
+    r.ek.push(grup);
+    return { zaten: false };
+  } catch (e: any) {
+    hata = String(e.message || e).slice(0, 250);
+    throw new Error(hata!);
+  } finally {
+    await satirYaz(satirId(id), 'bos', r, hata);
+  }
+}
+
 /** Kursat taslagi Etsy'de sildiyse yeniden acabilsin. */
 export async function taslakUnut(id: string): Promise<void> {
   const r = await kilitle(id);
-  delete r.listingId; delete r.resim; delete r.taslakTamam;
+  delete r.listingId; delete r.resim; delete r.taslakTamam; delete r.ek;
   await satirYaz(satirId(bundleBul(id).id), 'bos', r);
 }

@@ -219,3 +219,15 @@ export async function serviceHerkeseAc(folderId: string): Promise<void> {
   if ((r.data.permissionIds || []).some((x: string) => /^anyone/.test(x))) return;
   await drive.permissions.create({ fileId: folderId, requestBody: { role: 'reader', type: 'anyone' } });
 }
+
+export interface DriveResim { id: string; name: string; mimeType: string; en: number; boy: number; kucuk: string }
+
+/** Klasordeki resimler (olculeriyle) ve alt klasorler. */
+export async function serviceResimler(folderId: string): Promise<DriveResim[]> {
+  if (!/^[\w-]{5,}$/.test(folderId)) throw new Error('Drive klasor numarasi hatali');
+  const r: any = await getDrive().files.list({
+    q: "'" + folderId + "' in parents and trashed=false", orderBy: 'name_natural', pageSize: 300,
+    fields: 'files(id, name, mimeType, thumbnailLink, imageMediaMetadata(width, height))',
+  });
+  return (r.data.files || []).map((f: any) => ({ id: f.id, name: f.name || '', mimeType: f.mimeType || '', en: f.imageMediaMetadata?.width || 0, boy: f.imageMediaMetadata?.height || 0, kucuk: f.thumbnailLink || '' }));
+}

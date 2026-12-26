@@ -332,8 +332,8 @@ export function bundleAciklama(b: Bundle, p: Plan, aiNotu: string): string {
     '• This is a growing collection: new matching sets are added to the same folder', '• Your link stays the same, there is nothing to buy again', '',
     b.tanitim, '',
     "WHAT'S INSIDE", ...p.gruplar.map((g) => '• ' + g.ad.replace(/^\d+ - /, '')), '',
-    'HOW IT WORKS', '1. Download the PDF from Etsy right after your purchase', '2. Click the button in the PDF, your Google Drive folder opens', '3. Open any set and download the designs you want', '',
-    'You do not need a Google account to open the folder. We recommend downloading the sets you love to your own computer.', '',
+    'HOW IT WORKS', '1. Download the PDF from Etsy right after your purchase', '2. Click the button in the PDF, your Google Drive folder opens', '3. Open a folder, then open any set', '4. Press "Download all" inside the set, or pick single designs', '',
+    'Please download set by set: Google Drive cannot zip the whole collection at once.', 'You do not need a Google account to open the folder. We recommend downloading the sets you love to your own computer.', '',
     'COMMERCIAL USE INCLUDED', 'Use the designs in the products you make and sell: cards, journals, stickers, prints, shirts, mugs and more. Please do not resell or share the files or the folder link as they are.', '',
     'Instant digital download, no physical item will be shipped.',
   ].join('\n') + '\n' + aiNotu;
