@@ -1,0 +1,249 @@
+import sharp from 'sharp';
+import { supabaseAdmin } from './supabase';
+import { getEtsyApiKeyHeader, getEtsyShopId } from './etsy-auth';
+import { createDraftListing, findTaxonomyIdForMode, uploadListingFile, uploadListingImage } from './etsy-listing';
+import { API } from './kapak-yenile';
+import { rewritePdfDownloadLink } from './pdf-rewrite';
+import { AI_DISCLOSURE_NOTE } from './ai-seo';
+import { durumKap, satirOku, satirYaz } from './uret-satir';
+import { DriveKlasor, getDriveFolderParent, serviceDosyaIndir, serviceHerkeseAc, serviceIcerik, serviceKisayolAc, serviceKisayollar, serviceKlasorAc, serviceKlasorler } from './drive-writer';
+import { adetBul, araMi, Bundle, bundleAciklama, bundleBul, BUNDLELAR, Kaynak, kisayolAdi, Plan, planla } from './bundle-liste';
+
+// =====================================================================
+// BUNDLE: SUZYFLOW icindeki setlerden konu paketleri kurar.
+// Set klasorlerine DOKUNMAZ, tasimaz, kopyalamaz: SUZYFLOW/BUNDLES/<paket>/<alt klasor>
+// icine yalniz KISAYOL koyar. Yarida kalirsa kaldigi yerden surer, ayni kisayolu iki kez koymaz.
+// Etsy'de yalniz TASLAK acar, yayinlamaz.
+// Satirlar: bnd_<paket>  (bos | mesgul)
+// =====================================================================
+
+// Whole Shop klasorunun numarasi koda YAZILMAZ (bu depo herkese acik, klasor de linkle acik): adindan bulunur
+const ANA_AD = 'SUZYFLOW';
+const KOK_AD = 'BUNDLES';
+const RESIM_AD = 'Bundle Images';
+const satirId = (id: string) => 'bnd_' + id;
+
+export interface Agac { setler: Kaynak[]; klasorler: DriveKlasor[]; anaId: string; kokId: string }
+
+/** Drive'daki butun setler. BUNDLES klasorunun kendisi sayilmaz. */
+export function agacKur(k: DriveKlasor[]): Agac {
+  const m = new Map(k.map((x) => [x.id, x]));
+  const adaylar = k.filter((x) => x.name.trim() === ANA_AD);
+  if (adaylar.length !== 1) throw new Error(adaylar.length ? 'Drive’da iki tane SUZYFLOW klasörü var, hangisi olduğu belli değil' : 'SUZYFLOW klasörü sisteme görünmüyor. Drive’da SUZYFLOW’u servis hesabıyla "Düzenleyici" olarak paylaş.');
+  const SUZYFLOW = adaylar[0].id;
+  const kokId = k.find((x) => x.name.trim() === KOK_AD && x.parents.includes(SUZYFLOW))?.id || '';
+  const cocuk = new Map<string, DriveKlasor[]>();
+  for (const x of k) for (const p of x.parents) cocuk.set(p, [...(cocuk.get(p) || []), x]);
+  const setler: Kaynak[] = [];
+  for (const x of k) {
+    if (x.id === SUZYFLOW || araMi(x.name) || /^\d{3,5}$/.test(x.name.trim())) continue; // yalniz numara: seti henuz bitmemis
+    const yol: DriveKlasor[] = [];
+    let p = m.get(x.parents[0]), icinde = x.parents[0] === SUZYFLOW;
+    for (let n = 0; p && n < 12 && !icinde; n++) {
+      yol.push(p);
+      if (p.id === kokId) break;
+      if (p.parents.includes(SUZYFLOW) || p.id === SUZYFLOW) icinde = true;
+      p = m.get(p.parents[0]);
+    }
+    if (!icinde || x.id === kokId || yol.some((q) => q.id === kokId)) continue;
+    if (x.parents[0] === SUZYFLOW) continue; // konu klasorunun kendisi
+    const adet = adetBul(x.name);
+    const altSet = (cocuk.get(x.id) || []).some((c) => !araMi(c.name));
+    // Icinde baska setler olan toplama klasoru: icindekiler zaten tek tek sayiliyor
+    if (altSet && (!adet || adet > 60)) continue;
+    const png = (cocuk.get(x.id) || []).find((c) => /^png$/i.test(c.name.trim()));
+    setler.push({ id: x.id, ad: x.name.trim(), adet, kat: yol[yol.length - 1]?.name.trim() || '', pngId: png?.id });
+  }
+  return { setler, klasorler: k, anaId: SUZYFLOW, kokId };
+}
+
+export async function agacOku(): Promise<Agac> {
+  const a = agacKur(await serviceKlasorler());
+  if (!a.setler.length) throw new Error('SUZYFLOW içinde set bulunamadı');
+  return a;
+}
+
+export async function bundleListesi() {
+  const a = await agacOku();
+  const { data, error } = await supabaseAdmin().from('etsy_jobs').select('*').like('id', 'bnd\\_%');
+  if (error) throw new Error('Veritabani: ' + error.message);
+  const satir = new Map<string, any>((data || []).map((x: any) => [x.id, x]));
+  const resimKok = a.klasorler.filter((x) => x.name.trim() === RESIM_AD).map((x) => x.id);
+  return {
+    toplamSet: a.setler.length, toplamCizim: a.setler.reduce((t, s) => t + (s.adet || 5), 0),
+    paketler: BUNDLELAR.map((b) => {
+      const p = planla(b, a.setler), x = satir.get(satirId(b.id)), r = x?.result || {};
+      return {
+        id: b.id, ad: b.ad, tr: b.tr, vaat: b.vaat, fiyat: b.fiyat, set: p.set, cizim: p.cizim, png: p.png, yeterli: p.cizim >= b.vaat,
+        gruplar: p.gruplar.map((g) => ({ ad: g.ad, set: g.setler.length })),
+        klasorId: r.klasorId || '', dizili: r.dizili || 0, tamam: !!r.tamam, hata: x?.error || '', mesgul: x?.status === 'mesgul',
+        listingId: r.listingId || 0, resim: r.resim || 0, taslakTamam: !!r.taslakTamam,
+        resimHazir: a.klasorler.some((q) => q.name.trim() === b.ad && q.parents.some((y) => resimKok.includes(y))),
+      };
+    }),
+  };
+}
+
+const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Drive cok hizli yazinca "yavasla" der: biraz bekleyip yeniden dener. */
+async function sabirli<T>(f: () => Promise<T>): Promise<T> {
+  for (let d = 0; ; d++) {
+    try { return await f(); } catch (e: any) {
+      const kod = Number(e?.code || e?.status || e?.response?.status);
+      const m = String(e?.message || '');
+      if (d >= 4 || !(kod === 429 || kod >= 500 || /rate ?limit|quota exceeded|backend/i.test(m))) throw e;
+      await bekle(1000 * 2 ** d);
+    }
+  }
+}
+
+async function kilitle(id: string): Promise<any> {
+  const no = satirId(id);
+  let x = await satirOku(no);
+  if (!x) { await satirYaz(no, 'bos', {}); x = await satirOku(no); }
+  if (x.status === 'mesgul' && Date.now() - new Date(x.updated_at).getTime() > 330000) await durumKap(no, 'mesgul', 'bos');
+  if (!(await durumKap(no, 'bos', 'mesgul'))) throw new Error('Bu pakette şu an başka bir iş çalışıyor, bir dakika sonra dene');
+  return (await satirOku(no)).result || {};
+}
+
+/**
+ * Paketin klasorlerini acar, eksik kisayollari koyar. sinir verilirse yalniz o kadar set (deneme).
+ * devam: true ise bitmedi, yeniden cagrilir.
+ */
+export async function diz(id: string, sureMs: number, sinir = 0, hazirAgac?: Agac): Promise<{ devam: boolean; dizili: number; toplam: number; klasorId: string }> {
+  const b = bundleBul(id), bas = Date.now();
+  const r = await kilitle(id);
+  let hata: string | null = null;
+  try {
+    const a = hazirAgac || (await agacOku());
+    const bul = (ad: string, ust: string) => a.klasorler.find((x) => x.name.trim() === ad && x.parents.includes(ust))?.id;
+    const ac = async (ad: string, ust: string) => {
+      const v = bul(ad, ust);
+      if (v) return v;
+      const yeni = await sabirli(() => serviceKlasorAc(ad, ust));
+      a.klasorler.push({ id: yeni, name: ad, parents: [ust] });
+      return yeni;
+    };
+    if (!a.kokId) a.kokId = await ac(KOK_AD, a.anaId);
+    // Paket klasoru musteriye giden linktir: bir kez acilir, hep ayni kalir
+    if (!r.klasorId || !a.klasorler.some((x) => x.id === r.klasorId)) r.klasorId = await ac(b.ad, a.kokId);
+
+    const plan = planla(b, a.setler);
+    const hedef = (k: Kaynak) => (b.yalnizPng ? k.pngId! : k.id);
+    // Setler paket icinde yer degistirse bile ikinci kisayol konmasin diye butun alt klasorlere bakilir
+    const altlar = a.klasorler.filter((x) => x.parents.includes(r.klasorId));
+    const var_ = new Set<string>();
+    for (let i = 0; i < altlar.length; i += 4) for (const l of await Promise.all(altlar.slice(i, i + 4).map((x) => sabirli(() => serviceKisayollar(x.id))))) l.forEach((q) => var_.add(q.hedef));
+
+    let is: { k: Kaynak; grup: string }[] = plan.gruplar.flatMap((g) => g.setler.filter((k) => !var_.has(hedef(k))).map((k) => ({ k, grup: g.ad })));
+    if (sinir) is = is.slice(0, Math.max(0, sinir - var_.size));
+    const grupId = new Map<string, string>();
+    for (const g of new Set(is.map((x) => x.grup))) grupId.set(g, await ac(g, r.klasorId));
+    r.dizili = var_.size;
+    let i = 0, dur = false;
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      while (i < is.length && !dur && Date.now() - bas < sureMs) {
+        const x = is[i++];
+        try {
+          await sabirli(() => serviceKisayolAc(kisayolAdi(x.k.ad), hedef(x.k), grupId.get(x.grup)!));
+          r.dizili++;
+        } catch (e) { dur = true; throw e; }
+      }
+    }));
+    r.tamam = !sinir && i >= is.length;
+    return { devam: !sinir && !r.tamam, dizili: r.dizili, toplam: plan.set, klasorId: r.klasorId };
+  } catch (e: any) {
+    hata = String(e.message || e).slice(0, 250);
+    throw new Error(hata!);
+  } finally {
+    await satirYaz(satirId(id), 'bos', r, hata);
+  }
+}
+
+/** Gunluk: dizilmis paketlere, sonradan cizilen setlerin kisayolunu ekler. */
+export async function yenileriEkle(sureMs: number): Promise<{ id: string; dizili: number }[]> {
+  const { data, error } = await supabaseAdmin().from('etsy_jobs').select('*').like('id', 'bnd\\_%');
+  if (error) throw new Error('Veritabani: ' + error.message);
+  const acik = (data || []).filter((x: any) => x.result?.tamam && BUNDLELAR.some((b) => satirId(b.id) === x.id));
+  if (!acik.length) return [];
+  const a = await agacOku(), bas = Date.now(), o: { id: string; dizili: number }[] = [];
+  for (const x of acik) {
+    const kalan = sureMs - (Date.now() - bas);
+    if (kalan < 15000) break;
+    const id = x.id.slice(4);
+    try { const s = await diz(id, Math.min(60000, kalan - 10000), 0, a); if (s.dizili > (x.result.dizili || 0)) o.push({ id, dizili: s.dizili - x.result.dizili }); } catch (e) { console.error('[bundle]', id, e); }
+  }
+  return o;
+}
+
+/**
+ * PDF'e gomulecek link. SUZYFLOW ya da BUNDLES'in kendisi ASLA verilmez:
+ * yanlis link bir paket fiyatina butun dukkani vermek demektir.
+ */
+export async function bundleLinki(klasorId: string, a: Agac): Promise<string> {
+  const { anaId, kokId } = a;
+  if (!klasorId || klasorId === anaId || klasorId === kokId) throw new Error('Paket linki yanlış, taslak açılmadı');
+  if (!kokId || (await getDriveFolderParent(klasorId)) !== kokId) throw new Error('Paket klasörü BUNDLES içinde değil, taslak açılmadı');
+  return 'https://drive.google.com/drive/folders/' + klasorId;
+}
+
+async function bolumBul(): Promise<number | undefined> {
+  try {
+    const d = await (await fetch(API + '/shops/' + getEtsyShopId('shop1') + '/sections', { headers: { 'x-api-key': getEtsyApiKeyHeader() }, signal: AbortSignal.timeout(15000) })).json();
+    return (d.results || []).find((x: any) => /bundle/i.test(x.title))?.shop_section_id;
+  } catch (e) { return undefined; }
+}
+
+/** Etsy taslagi: once bos taslak, sonra resimler, en son indirme dosyasi. Yarida kalirsa surer. */
+export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam: boolean; yazi: string; listingId: number }> {
+  const b = bundleBul(id), bas = Date.now();
+  const r = await kilitle(id);
+  let hata: string | null = null;
+  try {
+    if (r.taslakTamam) throw new Error('Bu paketin taslağı zaten Etsy’de');
+    const a = await agacOku(), p: Plan = planla(b, a.setler);
+    if (!r.tamam) throw new Error('Önce kısayolları diz');
+    if (p.cizim < b.vaat) throw new Error('Drive’da ' + p.cizim + ' çizim var, başlık ' + b.vaat + '+ diyor. Taslak açılmadı.');
+    const link = await bundleLinki(r.klasorId, a);
+    await serviceHerkeseAc(r.klasorId);
+
+    const kok = a.klasorler.filter((x) => x.name.trim() === RESIM_AD).map((x) => x.id);
+    const rk = a.klasorler.find((x) => x.name.trim() === b.ad && x.parents.some((y) => kok.includes(y)));
+    const resim = rk ? (await serviceIcerik(rk.id)).filter((x) => x.mimeType.startsWith('image/')).slice(0, 20) : [];
+    if (!resim.length) throw new Error('Bu paketin resimleri daha hazır değil');
+
+    const { data } = await supabaseAdmin().from('etsy_settings').select('pdf_template_b64').eq('id', 1).single();
+    if (!data?.pdf_template_b64) throw new Error('PDF şablonu yok');
+    if (!r.listingId) {
+      r.listingId = await createDraftListing({
+        title: b.baslik, description: bundleAciklama(b, p, AI_DISCLOSURE_NOTE), tags: b.etiket, price: b.fiyat,
+        taxonomyId: await findTaxonomyIdForMode('clipart'), shopSectionId: await bolumBul(), materials: ['digital download', 'JPG', 'PNG'],
+      });
+      r.resim = 0;
+      await satirYaz(satirId(id), 'mesgul', r);
+    }
+    for (let i = r.resim || 0; i < resim.length; i++) {
+      if (Date.now() - bas > sureMs) return { devam: true, yazi: r.resim + '/' + resim.length + ' resim', listingId: r.listingId };
+      const v = await serviceDosyaIndir(resim[i].id);
+      await sharp(v).metadata();
+      await uploadListingImage(r.listingId, v, i + 1, (b.baslik.split('|')[0].trim() + ', ' + b.etiket[i % b.etiket.length]).slice(0, 250), 'shop1');
+      r.resim = i + 1;
+      await satirYaz(satirId(id), 'mesgul', r);
+    }
+    await uploadListingFile(r.listingId, await rewritePdfDownloadLink(Buffer.from(data.pdf_template_b64, 'base64'), link), 'download.pdf', 'shop1');
+    r.taslakTamam = true;
+    return { devam: false, yazi: 'Taslak hazır', listingId: r.listingId };
+  } catch (e: any) {
+    hata = String(e.message || e).slice(0, 250);
+    throw new Error(hata!);
+  } finally {
+    await satirYaz(satirId(id), 'bos', r, hata);
+  }
+}
+
+/** Kursat taslagi Etsy'de sildiyse yeniden acabilsin. */
+export async function taslakUnut(id: string): Promise<void> {
+  const r = await kilitle(id);
+  delete r.listingId; delete r.resim; delete r.taslakTamam;
+  await satirYaz(satirId(bundleBul(id).id), 'bos', r);
+}

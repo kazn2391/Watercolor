@@ -179,6 +179,10 @@
     {
       "path": "/api/cron/uret/tur22",
       "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/cron/bundle",
+      "schedule": "30 21 * * *"
     }
   ]
 }

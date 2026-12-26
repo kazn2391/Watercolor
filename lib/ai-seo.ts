@@ -27,7 +27,7 @@ export interface SeoOutput {
 
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 
-const AI_DISCLOSURE_NOTE = [
+export const AI_DISCLOSURE_NOTE = [
   '',
   '─────────────────────────',
   '🎨 AI-ASSISTED DESIGN DISCLOSURE',

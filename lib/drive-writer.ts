@@ -185,3 +185,37 @@ export async function serviceIcerik(folderId: string): Promise<{ id: string; nam
   } while (pageToken && hepsi.length < 3000);
   return hepsi;
 }
+
+const KISAYOL = 'application/vnd.google-apps.shortcut';
+
+/** Klasordeki kisayollar ve gosterdikleri klasorler. */
+export async function serviceKisayollar(folderId: string): Promise<{ id: string; name: string; hedef: string }[]> {
+  if (!/^[\w-]{5,}$/.test(folderId)) throw new Error('Drive klasor numarasi hatali');
+  const drive = getDrive();
+  const o: { id: string; name: string; hedef: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const r: any = await drive.files.list({ q: "'" + folderId + "' in parents and mimeType='" + KISAYOL + "' and trashed=false", fields: 'nextPageToken, files(id, name, shortcutDetails(targetId))', pageSize: 1000, pageToken });
+    for (const f of r.data.files || []) o.push({ id: f.id, name: f.name || '', hedef: f.shortcutDetails?.targetId || '' });
+    pageToken = r.data.nextPageToken || undefined;
+  } while (pageToken && o.length < 10000);
+  return o;
+}
+
+/** Bir klasorun kisayolunu baska klasore koyar. Kopya olusmaz, yer kaplamaz. */
+export async function serviceKisayolAc(ad: string, hedefId: string, parentId: string): Promise<string> {
+  const r = await getDrive().files.create({
+    requestBody: { name: ad, mimeType: KISAYOL, parents: [parentId], shortcutDetails: { targetId: hedefId } } as any,
+    fields: 'id',
+  });
+  if (!r.data.id) throw new Error('Kisayol acilamadi');
+  return r.data.id;
+}
+
+/** Klasor linki olan herkese acik mi; degilse yalniz bakma izniyle acar. */
+export async function serviceHerkeseAc(folderId: string): Promise<void> {
+  const drive = getDrive();
+  const r: any = await drive.files.get({ fileId: folderId, fields: 'permissionIds' });
+  if ((r.data.permissionIds || []).some((x: string) => /^anyone/.test(x))) return;
+  await drive.permissions.create({ fileId: folderId, requestBody: { role: 'reader', type: 'anyone' } });
+}

@@ -40,6 +40,12 @@ export default function AdminHome() {
       desc: 'Drive klasoru > listing. Neon kapak, PNG ve upscale secenekleriyle.',
     },
     {
+      href: '/admin/bundle',
+      icon: '🧺',
+      title: 'Bundle Yap',
+      desc: 'Drive daki setlerden buyuk paketler. Kisayollari dizer, Etsy taslagi acar.',
+    },
+    {
       href: '/admin/kapak',
       icon: '🖼️',
       title: 'Kapak Yenile',
