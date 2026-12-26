@@ -2,12 +2,12 @@ import crypto from 'crypto';
 import sharp from 'sharp';
 import { type Kesik, PEMBE, SIYAH, YESIL, kutu, sigdir, temizle, zeminTemiz, zeminiKes } from './kapak';
 import { webhookImza } from './uret-yetki';
-import { type Canli, type Nokta, HIZ, KARE, canliKare, canliKur } from './hareket';
+import { type Canli, type Nokta, HIZ, KARE, canliKare, canliKur, yakinKur } from './hareket';
 import { B, FPS, type Ham, type Parca, kis, kodla, koy, parca, yum } from './video-arac';
 
 // =====================================================================
 // SET VIDEOSU: her clipart ilanina kendi resimlerinden 14 saniyelik sessiz video.
-// 0) hareketli set ise: baslik ve oynayan karakterler ILK sahnedir
+// Hareketli sette ILK UC sahne hareketlidir: dort karakter, yuz yakin cekimi, renkli zeminde bir karakter
 // 1) baslik ve karakterler  2) butun resimler akar  3) saydam zemin
 // 4) baski kalitesi: gercek resme yakinlasma  5) 100+ bonus hediye
 // Soylenen her sey dogru olmali: PNG yoksa 3. sahne, resim kucukse 4. sahne cikmaz.
@@ -26,6 +26,7 @@ export interface SetVideoGirdi {
   adet: number;
   png: boolean;
   hareket?: { r: string; n: Nokta }[]; // saydam kucuk resim + yerler (en cok 4)
+  yakin?: { r: string; n: Nokta }; // yakin cekim icin buyuk hal
   hareketAdet?: number;
   hediye?: boolean; // false: bonus hediye sahnesi cikmaz
 }
@@ -93,6 +94,15 @@ async function boyla(k: Kesik, w: number, h: number): Promise<Parca> {
   const o = Math.min(w / k.w, h / k.h);
   return parca(sharp(k.data).resize(Math.max(1, Math.round(k.w * o)), Math.max(1, Math.round(k.h * o)), { fit: 'fill' }));
 }
+/** On carpilmis RGBA kareyi (S x S) ham kareye koyar. */
+function canliKoy(h: Ham, d: Buffer, S: number, x0: number, y0: number, W: number = B) {
+  for (let y = Math.max(0, -y0); y < S && y + y0 < W; y++) for (let x = Math.max(0, -x0); x < S && x + x0 < W; x++) {
+    const k = (y * S + x) * 4, a = 255 - d[k + 3];
+    if (a === 255) continue;
+    const o = ((y + y0) * W + x + x0) * 3;
+    for (let q = 0; q < 3; q++) h[o + q] = Math.min(255, d[k + q] + ((h[o + q] * a) / 255 + 0.5));
+  }
+}
 /** Zipli gelis: hafif asip yerine oturur. */
 const zip = (x: number) => { const k = kis(x); return 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
 
@@ -114,7 +124,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
   const tur = g.png ? 'PNG' : 'JPG';
   const kahraman = Math.max(0, temiz.slice(0, BUYUK).indexOf(true));
 
-  type Sahne = { sure: number; ciz: (t: number, h: Ham) => void | Promise<void>; zemin: Ham };
+  type Sahne = { ad?: string; sure: number; ciz: (t: number, h: Ham) => void | Promise<void>; zemin: Ham };
   const sahneler: Sahne[] = [];
   const beyaz = Buffer.alloc(B * B * 3, 255);
 
@@ -131,15 +141,9 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     const ad = [g.satir1, g.satir2].filter(Boolean).join(' ');
     const [ust, alt] = await Promise.all([yazi(ad, 150, PEMBE, SIYAH, -1), yazi(g.hareketAdet + ' OF THEM MOVE', 104, YESIL, SIYAH, 1)]);
     sahneler.push({
-      sure: 3.5, zemin: beyaz, ciz: (t, h) => {
+      sure: 2.9, zemin: beyaz, ciz: (t, h) => {
         canlilar.forEach((c, i) => {
-          const d = canliKare(c, (t * HIZ + i * 7 + 2) % KARE), S = c.S, x0 = Math.round(yer[i][0] - S / 2), y0 = Math.round(yer[i][1] - S / 2);
-          for (let y = Math.max(0, -y0); y < S && y + y0 < B; y++) for (let x = Math.max(0, -x0); x < S && x + x0 < B; x++) {
-            const k = (y * S + x) * 4, a = 255 - d[k + 3];
-            if (a === 255) continue;
-            const o = ((y + y0) * B + x + x0) * 3;
-            for (let q = 0; q < 3; q++) h[o + q] = Math.min(255, d[k + q] + ((h[o + q] * a) / 255 + 0.5));
-          }
+          canliKoy(h, canliKare(c, (t * HIZ + i * 7 + 2) % KARE), c.S, Math.round(yer[i][0] - c.S / 2), Math.round(yer[i][1] - c.S / 2));
         });
         koy(h, ust, 0, -12);
         koy(h, alt, 0, B - alt.h + 14);
@@ -164,6 +168,21 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     });
   }
 
+  // --- yakin cekim: yuz ekrani doldurur, kamera yavasca yaklasir, iki kez goz kirpar
+  if (hareketli && g.yakin) try {
+    const EN = 1150, { H, pen } = await yakinKur(Buffer.from(g.yakin.r, 'base64'), g.yakin.n, EN);
+    const y = await yazi('THEY REALLY MOVE', 118, PEMBE, SIYAH, -1);
+    sahneler.push({
+      sure: 2.35, zemin: beyaz, ciz: async (t, h) => {
+        const tam = Buffer.alloc(EN * EN * 3, 255);
+        canliKoy(tam, canliKare(H, (t * HIZ + 1) % KARE, pen), EN, 0, 0, EN);
+        const k = kis(t / 2.35), c = Math.round(EN - (EN - 960) * k * k * (3 - 2 * k)), u = Math.round((EN - c) / 2);
+        (await sharp(tam, { raw: { width: EN, height: EN, channels: 3 } }).extract({ left: u, top: u, width: c, height: c }).resize(B, B, { fit: 'fill', kernel: 'cubic' }).raw().toBuffer()).copy(h);
+        koy(h, y, 0, B - y.h + 12);
+      },
+    });
+  } catch (e) { console.error('[set-video] yakin cekim', e); }
+
   // --- 2) butun resimler uc serit halinde akar
   {
     const HH = 282, G = 290, bas = 212;
@@ -178,7 +197,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     }
     const y = await yazi(g.adet + ' DESIGNS', 150, PEMBE), z = await yazi('IN ONE SET', 74, YESIL, SIYAH, 1);
     sahneler.push({
-      sure: hareketli ? 3 : 3.5, zemin: beyaz, ciz: (t, h) => {
+      ad: 'akis', sure: hareketli ? 2.5 : 3.5, zemin: beyaz, ciz: (t, h) => {
         serit.forEach((q, s) => {
           const kay = Math.floor((s % 2 ? 1 : -1) * (t * 230 + 60) + 40 * q.w) % q.w;
           for (let r = 0; r < HH; r++) {
@@ -192,17 +211,21 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
   }
 
   // --- 3) saydam zemin (yalniz gercekten PNG varsa)
-  if (g.png && temiz[kahraman]) {
+  if ((g.png && temiz[kahraman]) || hareketli) {
     const k = await boyla(kes[kahraman], 760, 700);
+    // Hareketli sette bu sahnedeki karakter de oynar; yakin cekimdekinden baska biri secilir
+    const ornek = (g.hareket || []).filter((x) => JSON.stringify(x.n) !== JSON.stringify(g.yakin?.n));
+    const s3 = hareketli ? ornek.find((x) => x.n.kuyruk) || ornek[0] || g.hareket![0] : null;
+    const oynar = s3 ? await canliKur(Buffer.from(s3.r, 'base64'), s3.n, 780) : null;
     let dama = '';
     for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) if ((i + j) % 2) dama += '<rect x="' + i * 45 + '" y="' + j * 45 + '" width="45" height="45" fill="#dcdcdc"/>';
     let cicek = '<rect width="1080" height="1080" fill="#ffd34d"/>';
     for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) cicek += '<circle cx="' + (i * 180 + (j % 2) * 90) + '" cy="' + j * 180 + '" r="34" fill="#fff"/>';
     const z = [beyaz, await ham(svg(dama)), await ham(svg('<rect width="1080" height="1080" fill="#8fd3ff"/>')), await ham(svg('<rect width="1080" height="1080" fill="#ff8fd0"/>')), await ham(svg(cicek))];
-    const y = await yazi('TRANSPARENT', 175, PEMBE), y2 = await yazi('PNG FOR ANY COLOR', 92, YESIL, SIYAH, 1);
+    const y = await yazi('TRANSPARENT', 175, PEMBE), y2 = await yazi(!oynar ? 'PNG FOR ANY COLOR' : g.png ? 'PNG + ANIMATED GIF' : 'ANIMATED GIF', 92, YESIL, SIYAH, 1);
     const an = [0, 0.4, 1.15, 1.65, 2.15];
     sahneler.push({
-      sure: 2.75, zemin: beyaz, ciz: (t, h) => {
+      ad: 'saydam', sure: hareketli ? 2.6 : 2.75, zemin: beyaz, ciz: (t, h) => {
         // Yeni zemin soldan saga acilir
         let i = 0;
         an.forEach((a, q) => { if (t >= a) i = q; });
@@ -212,7 +235,8 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
           z[i].copy(h, o, o, o + s * 3);
           if (s < B) z[i - 1].copy(h, o + s * 3, o + s * 3, o + B * 3);
         }
-        koy(h, k, 540 - k.w / 2, 1052 - k.h + Math.sin(t * 4) * 6);
+        if (oynar) canliKoy(h, canliKare(oynar, (t * HIZ + 4) % KARE), oynar.S, 540 - oynar.S / 2, 1078 - oynar.S);
+        else koy(h, k, 540 - k.w / 2, 1052 - k.h + Math.sin(t * 4) * 6);
         koy(h, y, 0, 6); koy(h, y2, 0, 196);
       },
     });
@@ -235,7 +259,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     const y = await yazi('HIGH PRINT QUALITY', 150, YESIL), y2 = await yazi(g.px + ' PIXELS', 84, SIYAH, '#ffffff', 1, 390), y3 = await yazi('PRINTS UP TO ' + inc + ' INCHES', 78, PEMBE, SIYAH, -1, 590);
     const zemin = await ham(svg('<rect width="1080" height="1080" fill="#fff"/><rect x="62" y="200" width="956" height="786" rx="26" fill="' + SIYAH + '"/>'));
     sahneler.push({
-      sure: 2.8, zemin, ciz: async (t, h) => {
+      sure: hareketli ? 2.3 : 2.8, zemin, ciz: async (t, h) => {
         const k = kis((t - 0.45) / 1.5), e = k * k * (3 - 2 * k);
         const tam = Math.min(W, (H * PW) / PH), son = Math.min(tam, 900);
         const cw = Math.round(tam * Math.pow(son / tam, e)), ch = Math.round((cw * PH) / PW);
@@ -263,7 +287,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
     const y0 = await yazi('100+', 235, YESIL, SIYAH, -4), y1 = await yazi('BONUS DESIGNS', 158, PEMBE, SIYAH, 1), y2 = await yazi('FREE GIFT WITH EVERY SET', 80, SIYAH, '#ffffff', -1), y3 = await yazi('INSTANT DOWNLOAD', 84, YESIL, SIYAH, -1);
     const sol = await boyla(kes[3 % N], 330, 420), sag = await boyla(kes[(N > 4 ? 4 : 1) % N], 330, 420);
     sahneler.push({
-      sure: hareketli ? 2.85 : 3.2, zemin: beyaz, ciz: (t, h) => {
+      sure: hareketli ? 2.25 : 3.2, zemin: beyaz, ciz: (t, h) => {
         const tit = t < 0.5 ? Math.sin(t * 60) * 7 * kis(t / 0.3) : 0;
         koy(h, sol, 8 - (1 - zip((t - 0.7) / 0.5)) * 400, 985 - sol.h); koy(h, sag, 1072 - sag.w + (1 - zip((t - 0.8) / 0.5)) * 400, 985 - sag.h);
         for (const c of kon) {
@@ -280,6 +304,9 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
       },
     });
   }
+
+  // Hareketli sette renkli zemin sahnesi (oynayan karakter) ucuncu siraya, akan resimlerden once
+  if (hareketli) { const a = sahneler.findIndex((s) => s.ad === 'akis'), z = sahneler.findIndex((s) => s.ad === 'saydam'); if (a >= 0 && z > a) sahneler.splice(a, 0, ...sahneler.splice(z, 1)); }
 
   // --- gecis: pembe-yesil bant ekrani siler
   const baslar: number[] = [];

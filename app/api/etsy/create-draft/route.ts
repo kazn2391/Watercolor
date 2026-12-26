@@ -636,7 +636,7 @@ export async function POST(req: Request) {
         async (i) => (upscaleApplied && upscaledBuffers[i]) || allImageBuffers[i] || (await dosyaIndir(folder.images[i].id)),
         {
           satir1: vSatir1, satir2: vSatir2, adet: folder.imageCount, png: finalHasPngSubfolder,
-          ...(uretSet && uretSet.hareketAdet > 0 ? { hareket: await hareketVideoda(uretSet.isNo), hareketAdet: uretSet.hareketAdet } : {}),
+          ...(uretSet && uretSet.hareketAdet > 0 ? { ...(await hareketVideoda(uretSet.isNo)), hareketAdet: uretSet.hareketAdet } : {}),
         }
       );
       return { ok: true, buf: await setVideoIste(girdi, videoSuresi()) };

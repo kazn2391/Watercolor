@@ -141,7 +141,7 @@ export async function ilanIlerle(id: string): Promise<boolean> {
       const girdi = await setVideoHazirla(Math.min(16, tum.length), (n) => downloadDriveFile(tum[n], true), {
         satir1: a, satir2: b, adet: sayi, png: k.png.length > 0 && turBul(i.baslik, i.aciklama) === 'PNG',
         // Hediye sahnesi yalniz ilanda gercekten yaziyorsa
-        hediye: /100\+/.test(i.aciklama) && /bonus/i.test(i.aciklama), hareket: await hareketVideoda(isNo), hareketAdet: r.adet,
+        hediye: /100\+/.test(i.aciklama) && /bonus/i.test(i.aciklama), ...(await hareketVideoda(isNo)), hareketAdet: r.adet,
       });
       const v = await setVideoIste(girdi, Math.min(115000, SURE + 15000 - (Date.now() - bas)));
       r.video = await oauthUploadFileToDrive(await videoKlasoru(), r.listingId + ' - animated video.mp4', v, 'video/mp4');

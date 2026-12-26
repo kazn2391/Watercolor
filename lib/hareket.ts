@@ -132,10 +132,12 @@ export async function noktalariBul(resimler: Buffer[], model?: string): Promise<
 }
 
 // ---------------------------------------------------------------- 2) kareleri kur
-export interface Canli { S: number; hal: Buffer[]; n: Nokta; ust: number; alt: number }
+export interface Canli { S: number; hal: Buffer[]; ince?: boolean; n: Nokta; ust: number; alt: number }
 
+const INCE = [0.25, 0.5, 0.75, 1]; // yakin cekimde goz kapaginin kademeleri
 /** Kapali goz: goz silinir, cevredeki tuy rengi iceri yayilir, altina kapali goz cizgisi. */
-function gozKapat(d: Buffer, S: number, goz: number[][], yarim: boolean): Buffer {
+function gozKapat(d: Buffer, S: number, goz: number[][], kapali: number): Buffer {
+  const yarim = kapali < 1; // 0 acik, 1 tam kapali
   const o = Buffer.from(d);
   const grup = goz;
   {
@@ -178,12 +180,15 @@ function gozKapat(d: Buffer, S: number, goz: number[][], yarim: boolean): Buffer
       if (ic[i] === 0) { say++; for (let c = 0; c < 3; c++) ort[c] += d[k + c]; }
     }
     ort = ort.map((x) => x / Math.max(1, say));
+    // Buyuk gozde (yakin cekim) renk daha uzaga yayilir
+    const cap = Math.max(20, Math.max(...grup.map((g) => Math.max(g[2], g[3]))) * 2.6);
+    const hizlan = 2 / (1 + Math.sin(Math.PI / cap)), tekrar = Math.max(160, Math.round(cap * 2.5));
     for (let c = 0; c < 3; c++) {
       const a = v[c];
       for (let i = 0; i < w * h; i++) if (ic[i] > 0 || a[i] === 0) a[i] = ort[c];
-      for (let t = 0; t < 220; t++) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      for (let t = 0; t < tekrar; t++) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
         const i = y * w + x;
-        if (ic[i] > 0) a[i] += 1.7 * ((a[i - 1] + a[i + 1] + a[i - w] + a[i + w]) / 4 - a[i]);
+        if (ic[i] > 0) a[i] += hizlan * ((a[i - 1] + a[i + 1] + a[i - w] + a[i + w]) / 4 - a[i]);
       }
     }
     // Goz cukuru koyu cizilmisse kapak da kapkara olmasin: tuyun orta rengine yaklastir
@@ -209,7 +214,9 @@ function gozKapat(d: Buffer, S: number, goz: number[][], yarim: boolean): Buffer
         const t = (px - cx) / (rx * 1.08);
         if (Math.abs(t) > 1) continue;
         const kal = Math.max(1.3, rx * (yarim ? 0.07 : 0.1)) * (1 - 0.5 * Math.abs(t));
-        const yy = yarim ? cy - ry * 0.1 : cy + ry * 0.12 + (1 - t * t) * ry * 0.42;
+        // Kapak, gozun ust yayindan asagi iner ve kavisini korur (duz cizgi kizgin gosterir)
+        const ustu = cy - ry * 1.02 * Math.sqrt(Math.max(0, 1 - t * t)), alti = cy + ry * 0.12 + (1 - t * t) * ry * 0.42;
+        const yy = ustu + (alti - ustu) * kapali;
         c_ = Math.max(c_, Math.min(1, Math.max(0, kal + 0.6 - Math.abs(py - yy))));
         // Yarim kapali: alt yarida goz gorunmeye devam eder
         if (yarim && py > yy && Math.hypot(t, (py - cy) / (ry * 1.1)) <= 1.08) m = 0;
@@ -228,8 +235,8 @@ function gozKapat(d: Buffer, S: number, goz: number[][], yarim: boolean): Buffer
 }
 
 /** Saydam zeminli resmi S boyunda sahneye oturtur, noktalari sahneye cevirir. */
-export async function canliKur(png: Buffer, n0: Nokta, S: number = GIF_BOY): Promise<Canli> {
-  const { data: a, info: m } = await sharp(png).ensureAlpha().toColourspace('srgb').resize(1000, 1000, { fit: 'inside', withoutEnlargement: true }).raw().toBuffer({ resolveWithObject: true });
+export async function canliKur(png: Buffer, n0: Nokta, S: number = GIF_BOY, kaynak: number = 1000, ince: boolean = false): Promise<Canli> {
+  const { data: a, info: m } = await sharp(png).ensureAlpha().toColourspace('srgb').resize(kaynak, kaynak, { fit: 'inside', withoutEnlargement: true }).raw().toBuffer({ resolveWithObject: true });
   let x0 = m.width, x1 = -1, y0 = m.height, y1 = -1;
   for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) if (a[(y * m.width + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 - x0 < 40 || y1 - y0 < 40) throw new Error('resim bos gorunuyor');
@@ -254,23 +261,23 @@ export async function canliKur(png: Buffer, n0: Nokta, S: number = GIF_BOY): Pro
     ucan: n0.ucan.map((u) => [X(u[0]), Y(u[1]), u[2] * uz * o] as [number, number, number]).filter((u) => u[2] < S * 0.14 && cevre(u[0], u[1], u[2] * 1.15) < 0.12 && cevre(u[0], u[1], u[2] * 1.35) < 0.12),
   };
   const hal: Buffer[] = [d];
-  if (n.goz.length) hal.push(gozKapat(d, S, n.goz, true), gozKapat(d, S, n.goz, false));
+  if (n.goz.length) for (const k of ince ? INCE : [0.55, 1]) hal.push(gozKapat(d, S, n.goz, k));
   for (const b of hal) for (let i = 0; i < b.length; i += 4) { const k = b[i + 3]; if (k === 255) continue; b[i] = (b[i] * k) / 255; b[i + 1] = (b[i + 1] * k) / 255; b[i + 2] = (b[i + 2] * k) / 255; }
-  return { S, hal, n, ust: Math.max(0, sy - 14), alt: Math.min(S, sy + nh + 10) };
+  return { S, hal, n, ince, ust: Math.max(0, sy - 14), alt: Math.min(S, sy + nh + 10) };
 }
 
-/** i. kare (kesirli olabilir), on carpilmis RGBA. */
-export function canliKare(H: Canli, i: number): Buffer {
-  const { S, n } = H, t = i / KARE, k2 = 2 * Math.PI, olc = S / 800;
-  const mx = new Float32Array(S * S), my = new Float32Array(S * S);
+/** i. kare (kesirli olabilir), on carpilmis RGBA. pen: yalniz bu pencere cizilir (yakin cekim). */
+export function canliKare(H: Canli, i: number, pen?: { x: number; y: number; w: number; h: number }): Buffer {
+  const { S, n } = H, P = pen || { x: 0, y: 0, w: S, h: S }, t = i / KARE, k2 = 2 * Math.PI, olc = S / 800;
+  const mx = new Float32Array(P.w * P.h), my = new Float32Array(P.w * P.h);
   const zem = S * 0.93, nefes = (0.5 - 0.5 * Math.cos(k2 * t)) * 7 * olc, sal = 3.6 * olc * Math.sin(k2 * t);
-  for (let y = 0; y < S; y++) {
-    const u = Math.max(0, Math.min(1, (zem - y) / (S * 0.9))), a = sal * Math.pow(u, 1.4), b = y + nefes * u;
-    for (let x = 0, q = y * S; x < S; x++, q++) { mx[q] = x - a; my[q] = b; }
+  for (let j = 0; j < P.h; j++) {
+    const y = j + P.y, u = Math.max(0, Math.min(1, (zem - y) / (S * 0.9))), a = sal * Math.pow(u, 1.4), b = y + nefes * u;
+    for (let x = 0, q = j * P.w; x < P.w; x++, q++) { mx[q] = x + P.x - a; my[q] = b; }
   }
   const kutu = (x: number, y: number, r: number, f: (q: number) => void) => {
-    const xa = Math.max(0, Math.floor(x - r)), xb = Math.min(S - 1, Math.ceil(x + r)), ya = Math.max(0, Math.floor(y - r)), yb = Math.min(S - 1, Math.ceil(y + r));
-    for (let j = ya; j <= yb; j++) for (let q = j * S + xa; q <= j * S + xb; q++) f(q);
+    const xa = Math.max(0, Math.floor(x - r) - P.x), xb = Math.min(P.w - 1, Math.ceil(x + r) - P.x), ya = Math.max(0, Math.floor(y - r) - P.y), yb = Math.min(P.h - 1, Math.ceil(y + r) - P.y);
+    for (let j = ya; j <= yb; j++) for (let q = j * P.w + xa; q <= j * P.w + xb; q++) f(q);
   };
   const don = ([bx, by, ux, uy]: number[], r: number, aci: number) => {
     if (Math.abs(aci) < 0.02) return;
@@ -301,9 +308,17 @@ export function canliKare(H: Canli, i: number): Buffer {
   });
   // Goz kirpma: dongude iki kez
   let g = 0;
-  if (H.hal.length > 1) for (const b of [9, 31]) { const z = Math.floor(i) - b; if (z === 0 || z === 4) g = 1; else if (z > 0 && z < 4) g = 2; }
-  const d = H.hal[g], o = Buffer.alloc(S * S * 4);
-  for (let q = H.ust * S; q < H.alt * S; q++) {
+  if (H.hal.length > 1 && H.ince) {
+    // Yakin cekim: kapak kademeli iner, bir an kapali durur, kademeli acilir
+    for (const b of [9, 31]) {
+      const z = (i - b) / 5.6;
+      if (z <= 0 || z >= 1) continue;
+      const k = z < 0.28 ? z / 0.28 : z > 0.66 ? (1 - z) / 0.34 : 1;
+      g = k < 0.12 ? 0 : 1 + INCE.reduce((en, x, q) => (Math.abs(x - k) < Math.abs(INCE[en] - k) ? q : en), 0);
+    }
+  } else if (H.hal.length > 1) for (const b of [9, 31]) { const z = Math.floor(i) - b; if (z === 0 || z === 4) g = 1; else if (z > 0 && z < 4) g = 2; }
+  const d = H.hal[g], o = Buffer.alloc(P.w * P.h * 4);
+  for (let q = Math.max(0, H.ust - P.y) * P.w; q < Math.min(P.h, H.alt - P.y) * P.w; q++) {
     const x = mx[q], y = my[q];
     if (!(x >= 0 && y >= 0 && x < S - 1 && y < S - 1)) continue;
     const xi = x | 0, yi = y | 0, k = (yi * S + xi) * 4, l = k + S * 4;
@@ -315,6 +330,25 @@ export function canliKare(H: Canli, i: number): Buffer {
     o[z + 3] = d[k + 3] * a + d[k + 7] * b + d[l + 3] * c + d[l + 7] * e + 0.5;
   }
   return o;
+}
+
+/** Yuzun yakin cekimi icin: sahne boyu ve gosterilecek pencere (kenar uzunlugu 'en' piksel). */
+export async function yakinKur(png: Buffer, n: Nokta, en: number): Promise<{ H: Canli; pen: { x: number; y: number; w: number; h: number } }> {
+  // Once kucuk kurulur: yuzun sahnedeki yeri ve buyuklugu oradan okunur
+  const k = await canliKur(png, n, 400);
+  const g = k.n.goz;
+  let cx = 200, cy = k.ust + (k.alt - k.ust) * 0.32, pay = 210;
+  if (g.length) {
+    cx = g.reduce((a, q) => a + q[0], 0) / g.length;
+    cy = g.reduce((a, q) => a + q[1], 0) / g.length;
+    const ara = g.length > 1 ? Math.hypot(g[0][0] - g[1][0], g[0][1] - g[1][1]) : g[0][2] * 3.2;
+    pay = Math.max(ara * 4.6, Math.max(...g.map((q) => q[2])) * 9);
+  }
+  pay = Math.max(110, Math.min(300, pay));
+  const S = Math.round((400 * en) / pay), o = S / 400;
+  const H = await canliKur(png, n, S, 2000, true);
+  const sinir = (v: number) => Math.round(Math.max(0, Math.min(S - en, v)));
+  return { H, pen: { x: sinir(cx * o - en / 2), y: sinir(cy * o - en * 0.5), w: en, h: en } };
 }
 
 /** Beyaz zemine oturtur. GIF'te yarim saydamlik yok: esigin altindaki piksel tam saydam olur. */

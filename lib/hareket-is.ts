@@ -41,11 +41,11 @@ async function satirlar(isNo: string): Promise<any[]> {
 const cop = async (...l: (string | undefined)[]) => { for (const id of l) if (id) { try { await oauthDeleteFile(id); } catch (e) {} } };
 
 /** Resmi 1000 piksele indirir; zemini beyazsa siler. Cerceve degismez, noktalar yerinde kalir. */
-async function saydam(dosyaId: string): Promise<Buffer> {
-  const b = await sharp(await downloadDriveFile(dosyaId, true)).resize(1000, 1000, { fit: 'inside', withoutEnlargement: true }).png({ compressionLevel: 1 }).toBuffer();
+async function saydam(dosyaId: string, boy: number = 1000): Promise<Buffer> {
+  const b = await sharp(await downloadDriveFile(dosyaId, true)).resize(boy, boy, { fit: 'inside', withoutEnlargement: true }).png({ compressionLevel: 1 }).toBuffer();
   if (!(await sharp(b).stats()).isOpaque) return b;
   if (!(await zeminTemiz(b))) throw new Error('zemini beyaz degil');
-  return (await zeminiKes(b, 1000, true)).data;
+  return (await zeminiKes(b, boy, true)).data;
 }
 
 /** Tek hareketliyi yapar, Drive'a koyar. Kendi sunucu cagrisinda calisir. */
@@ -140,14 +140,18 @@ export async function hareketSil(isNo: string, klasorId?: string): Promise<void>
   if (v.length) await supabaseAdmin().from('etsy_jobs').delete().in('id', v.map((x) => x.id));
 }
 
-/** Videonun ilk sahnesi icin kucuk saydam resimler + yerler. */
-export async function hareketVideoda(isNo: string): Promise<{ r: string; n: Nokta }[]> {
-  const o: { r: string; n: Nokta }[] = [];
-  for (const x of (await hareketBiten(isNo)).slice(0, 6)) {
-    if (o.length === 4) break;
-    try {
-      o.push({ r: (await sharp(await saydam(x.kaynak)).resize(640, 640, { fit: 'inside' }).webp({ quality: 84, alphaQuality: 90 }).toBuffer()).toString('base64'), n: x.nokta });
-    } catch (e) { console.error('[hareket] video resmi', x.no, e); }
+export interface VideoHareket { hareket: { r: string; n: Nokta }[]; yakin?: { r: string; n: Nokta } }
+/** Videonun hareketli sahneleri: dort kucuk saydam resim + yakin cekim icin bir buyuk. */
+export async function hareketVideoda(isNo: string): Promise<VideoHareket> {
+  const l = await hareketBiten(isNo), o: VideoHareket = { hareket: [] };
+  const paket = async (x: { kaynak: string; nokta: Nokta }, boy: number, kalite: number) => ({ r: (await sharp(await saydam(x.kaynak, boy)).webp({ quality: kalite, alphaQuality: 90 }).toBuffer()).toString('base64'), n: x.nokta });
+  for (const x of l.slice(0, 6)) {
+    if (o.hareket.length === 4) break;
+    try { o.hareket.push(await paket(x, 640, 84)); } catch (e) { console.error('[hareket] video resmi', x.no, e); }
   }
+  // Yakin cekim: iki gozu de kirpan, yuzu en buyuk olan
+  const ara = (n: Nokta) => (n.goz.length > 1 ? Math.hypot(n.goz[0][0] - n.goz[1][0], n.goz[0][1] - n.goz[1][1]) : 0);
+  const y = [...l].sort((a, b) => ara(b.nokta) - ara(a.nokta))[0];
+  if (y && ara(y.nokta) > 0) try { o.yakin = await paket(y, 1700, 80); } catch (e) { console.error('[hareket] yakin', e); }
   return o;
 }
