@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { gonder } from './istek';
 
 const YESIL = '#1b7f3b';
 const PEMBE = '#c2187f';
@@ -19,12 +20,7 @@ export default function Resimler({ id, pw, onBitti }: { id: string; pw: string; 
 
   const yaz = (yeni: Kart[]) => { son.current = yeni; setL(yeni); };
   const degis = (kid: string, y: Partial<Kart>) => yaz(son.current.map((x) => (x.id === kid ? { ...x, ...y } : x)));
-  async function sor(g: any) {
-    const r = await fetch('/api/bundle', { method: 'POST', headers: { 'x-admin-key': pw, 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...g }) });
-    const v = await r.json().catch(() => ({ error: 'Sunucu cevap vermedi, yeniden dene' }));
-    if (!r.ok) throw new Error(v.error || 'Hata');
-    return v;
-  }
+  const sor = (g: any) => gonder(pw, { id, ...g });
   async function bak(k: Kart) {
     degis(k.id, { bekle: true, hata: '' });
     try { const v = await sor({ is: 'resimBak', grup: k.id, tohum: k.tohum }); degis(k.id, { bekle: false, resim: v.resim, dosyalar: v.dosyalar, tohum: k.tohum }); }

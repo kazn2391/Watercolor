@@ -307,7 +307,7 @@ export async function resimEkle(id: string, grup: string, dosyalar: string[]): P
 const ilandaVideo = async (no: number): Promise<number> => ((await withEtsyTokenRetry('shop1', async (t) => cevap(await fetch(API + '/listings/' + no + '/videos', { headers: { 'x-api-key': getEtsyApiKeyHeader(), Authorization: 'Bearer ' + t }, cache: 'no-store', signal: AbortSignal.timeout(20000) })))).results || []).length;
 
 /** Onizleme videosu: Etsy'ye bir sey gitmez. Kapak, ilandaki ilk resimdir. */
-export async function videoBak(id: string, tohum: number): Promise<Buffer> {
+async function videoBak(id: string, tohum: number): Promise<Buffer> {
   const r = await paketSatiri(id);
   if (!r.listingId) throw new Error('Önce Etsy taslağını aç');
   const ilk = (await ilanOku(r.listingId)).resimler[0]?.url;
@@ -317,17 +317,58 @@ export async function videoBak(id: string, tohum: number): Promise<Buffer> {
   return bundleVideoHazirla(bundleBul(id), r.klasorId, Buffer.from(await k.arrayBuffer()), tohum);
 }
 
+// Video sunucuda yapilir ve orada bekler: telefon kapansa, baska uygulamaya gecilse de is surer.
+// bvd_<paket>: durum (yapiliyor | hazir | hata)   bvv_<paket>: videonun kendisi (ilana girince silinir)
+const VIDEO_TAKILDI = 310000;
+const durumId = (id: string) => 'bvd_' + bundleBul(id).id, veriId = (id: string) => 'bvv_' + bundleBul(id).id;
+export interface VideoDurumu { durum: 'yok' | 'yapiliyor' | 'hazir' | 'hata'; tohum: number; hata: string }
+
+export async function videoDurumu(id: string): Promise<VideoDurumu> {
+  const x = await satirOku(durumId(id));
+  if (!x || x.status === 'bitti') return { durum: 'yok', tohum: x?.result?.tohum || 0, hata: '' };
+  if (x.status === 'yapiliyor' && Date.now() - new Date(x.updated_at).getTime() > VIDEO_TAKILDI) return { durum: 'hata', tohum: x.result?.tohum || 0, hata: 'Video yarıda kaldı, yeniden hazırla' };
+  return { durum: x.status, tohum: x.result?.tohum || 0, hata: x.error || '' };
+}
+
+/** Yapimi baslatir. is: arka planda bitecek is (yoksa zaten yapiliyor). */
+export async function videoBaslat(id: string): Promise<{ durum: VideoDurumu; is?: Promise<void> }> {
+  const r = await paketSatiri(id);
+  if (!r.listingId) throw new Error('Önce Etsy taslağını aç');
+  const d = await videoDurumu(id);
+  if (d.durum === 'yapiliyor') return { durum: d };
+  const tohum = d.tohum + 1;
+  await satirYaz(durumId(id), 'yapiliyor', { tohum });
+  const is = (async () => {
+    try {
+      const v = await videoBak(id, tohum);
+      await satirYaz(veriId(id), 'hazir', { v: v.toString('base64') });
+      await satirYaz(durumId(id), 'hazir', { tohum });
+    } catch (e: any) {
+      console.error('[bundle-video]', id, e);
+      await satirYaz(durumId(id), 'hata', { tohum }, String(e.message || e).slice(0, 250));
+    }
+  })();
+  return { durum: { durum: 'yapiliyor', tohum, hata: '' }, is };
+}
+
+export async function videoOku(id: string): Promise<Buffer> {
+  if ((await videoDurumu(id)).durum !== 'hazir') throw new Error('Video hazır değil');
+  const v = Buffer.from(String((await satirOku(veriId(id)))?.result?.v || ''), 'base64');
+  if (v.length < 10000 || v.toString('latin1', 4, 8) !== 'ftyp') throw new Error('Video dosyası bozuk, yeniden hazırla');
+  return v;
+}
+
 /** Kursat'in izleyip begendigi videoyu ilana koyar. Ilanda video varsa ikincisi eklenmez. */
-export async function videoEkle(id: string, video: Buffer): Promise<{ zaten: boolean }> {
-  const b = bundleBul(id);
-  if (video.length < 10000 || video.length > 4.6e6 || video.toString('latin1', 4, 8) !== 'ftyp') throw new Error('Video dosyası hatalı, yeniden hazırla');
-  const r = await kilitle(id);
+export async function videoEkle(id: string): Promise<{ zaten: boolean }> {
+  const b = bundleBul(id), r = await kilitle(id);
   let hata: string | null = null;
   try {
     if (!r.listingId) throw new Error('Önce Etsy taslağını aç');
     const var_ = (await ilandaVideo(r.listingId)) > 0;
-    if (!var_) await uploadListingVideo(r.listingId, video, b.id + '-bundle.mp4', 'shop1');
+    if (!var_) await uploadListingVideo(r.listingId, await videoOku(id), b.id + '-bundle.mp4', 'shop1');
     r.video = true;
+    await satirYaz(durumId(id), 'bitti', { tohum: (await videoDurumu(id)).tohum });
+    await satirYaz(veriId(id), 'bitti', {});
     return { zaten: var_ };
   } catch (e: any) {
     hata = String(e.message || e).slice(0, 250);

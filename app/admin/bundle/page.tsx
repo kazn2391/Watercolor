@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { gonder, istek } from './istek';
 import Resimler from './resimler';
 import Video from './video';
 
@@ -24,7 +25,7 @@ export default function BundleSayfasi() {
   useEffect(() => { try { const p = localStorage.getItem(PW_KEY) || ''; setPw(p); setGirdiPw(p); } catch (e) {} }, []);
   const oku = useCallback(async (p: string) => {
     try {
-      const r = await fetch('/api/bundle', { headers: { 'x-admin-key': p }, cache: 'no-store' });
+      const r = await istek('/api/bundle', { headers: { 'x-admin-key': p } });
       const v = await r.json();
       if (!r.ok) { setMesaj(v.error || 'Hata'); if (r.status === 401) setD(null); return; }
       setD(v);
@@ -38,9 +39,7 @@ export default function BundleSayfasi() {
     setIs(k.id + ne); setMesaj(''); setIlerleme('Başlıyor…');
     try {
       for (let tur = 0; tur < 60 && !dur.current; tur++) {
-        const r = await fetch('/api/bundle', { method: 'POST', headers: { 'x-admin-key': pw, 'Content-Type': 'application/json' }, body: JSON.stringify({ is: ne, id: k.id }) });
-        const v = await r.json().catch(() => ({ error: 'Sunucu cevap vermedi. Düğmeye yeniden bas, kaldığı yerden sürer.' }));
-        if (!r.ok) throw new Error(v.error || 'Hata');
+        const v = await gonder(pw, { is: ne, id: k.id }, setIlerleme);
         setIlerleme(ne === 'taslak' ? v.yazi || '' : v.toplam ? v.dizili + ' / ' + v.toplam + ' set' : '');
         if (!v.devam) {
           if (ne === 'dene') setMesaj('3 set kondu. "Müşteri gibi aç" ile klasöre bak.');
