@@ -1,8 +1,9 @@
 import sharp from 'sharp';
 import { supabaseAdmin } from './supabase';
-import { getEtsyApiKeyHeader, getEtsyShopId } from './etsy-auth';
-import { createDraftListing, findTaxonomyIdForMode, uploadListingFile, uploadListingImage } from './etsy-listing';
-import { API, ilanOku } from './kapak-yenile';
+import { getEtsyApiKeyHeader, getEtsyShopId, withEtsyTokenRetry } from './etsy-auth';
+import { createDraftListing, findTaxonomyIdForMode, uploadListingFile, uploadListingImage, uploadListingVideo } from './etsy-listing';
+import { API, cevap, ilanOku } from './kapak-yenile';
+import { bundleVideoHazirla } from './bundle-video';
 import { grupAdi, gruplar, NASIL, resimHazirla } from './bundle-resim';
 import { rewritePdfDownloadLink } from './pdf-rewrite';
 import { AI_DISCLOSURE_NOTE } from './ai-seo';
@@ -78,7 +79,7 @@ export async function bundleListesi() {
         id: b.id, ad: b.ad, tr: b.tr, vaat: b.vaat, fiyat: b.fiyat, set: p.set, cizim: p.cizim, png: p.png, yeterli: p.cizim >= b.vaat,
         gruplar: p.gruplar.map((g) => ({ ad: g.ad, set: g.setler.length })),
         klasorId: r.klasorId || '', dizili: r.dizili || 0, tamam: !!r.tamam, hata: x?.error || '', mesgul: x?.status === 'mesgul',
-        listingId: r.listingId || 0, resim: r.resim || 0, taslakTamam: !!r.taslakTamam, ek: (r.ek || []).length,
+        listingId: r.listingId || 0, resim: r.resim || 0, taslakTamam: !!r.taslakTamam, ek: (r.ek || []).length, video: !!r.video,
         resimHazir: a.klasorler.some((q) => q.name.trim() === b.ad && q.parents.some((y) => resimKok.includes(y))),
       };
     }),
@@ -231,6 +232,16 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
       r.resim = i + 1;
       await satirYaz(satirId(id), 'mesgul', r);
     }
+    // Video: yapilamazsa taslak yine tamamlanir, panelde "Videoyu hazirla" dugmesi kalir
+    if (!r.video && !r.videoDenendi) {
+      if (Date.now() - bas > 15000) return { devam: true, yazi: 'Video hazırlanıyor', listingId: r.listingId };
+      r.videoDenendi = true;
+      await satirYaz(satirId(id), 'mesgul', r);
+      try {
+        await uploadListingVideo(r.listingId, await bundleVideoHazirla(b, r.klasorId, await serviceDosyaIndir(resim[0].id), 1), b.id + '-bundle.mp4', 'shop1');
+        r.video = true;
+      } catch (e) { console.error('[bundle] video', id, e); }
+    }
     await uploadListingFile(r.listingId, await rewritePdfDownloadLink(Buffer.from(data.pdf_template_b64, 'base64'), link), 'download.pdf', 'shop1');
     r.taslakTamam = true;
     return { devam: false, yazi: 'Taslak hazır', listingId: r.listingId };
@@ -292,9 +303,43 @@ export async function resimEkle(id: string, grup: string, dosyalar: string[]): P
   }
 }
 
+// ---------------------------------------------------------------- Video
+const ilandaVideo = async (no: number): Promise<number> => ((await withEtsyTokenRetry('shop1', async (t) => cevap(await fetch(API + '/listings/' + no + '/videos', { headers: { 'x-api-key': getEtsyApiKeyHeader(), Authorization: 'Bearer ' + t }, cache: 'no-store', signal: AbortSignal.timeout(20000) })))).results || []).length;
+
+/** Onizleme videosu: Etsy'ye bir sey gitmez. Kapak, ilandaki ilk resimdir. */
+export async function videoBak(id: string, tohum: number): Promise<Buffer> {
+  const r = await paketSatiri(id);
+  if (!r.listingId) throw new Error('Önce Etsy taslağını aç');
+  const ilk = (await ilanOku(r.listingId)).resimler[0]?.url;
+  if (!ilk) throw new Error('İlanda kapak resmi yok');
+  const k = await fetch(ilk, { signal: AbortSignal.timeout(20000) });
+  if (!k.ok) throw new Error('Kapak resmi okunamadı');
+  return bundleVideoHazirla(bundleBul(id), r.klasorId, Buffer.from(await k.arrayBuffer()), tohum);
+}
+
+/** Kursat'in izleyip begendigi videoyu ilana koyar. Ilanda video varsa ikincisi eklenmez. */
+export async function videoEkle(id: string, video: Buffer): Promise<{ zaten: boolean }> {
+  const b = bundleBul(id);
+  if (video.length < 10000 || video.length > 4.6e6 || video.toString('latin1', 4, 8) !== 'ftyp') throw new Error('Video dosyası hatalı, yeniden hazırla');
+  const r = await kilitle(id);
+  let hata: string | null = null;
+  try {
+    if (!r.listingId) throw new Error('Önce Etsy taslağını aç');
+    const var_ = (await ilandaVideo(r.listingId)) > 0;
+    if (!var_) await uploadListingVideo(r.listingId, video, b.id + '-bundle.mp4', 'shop1');
+    r.video = true;
+    return { zaten: var_ };
+  } catch (e: any) {
+    hata = String(e.message || e).slice(0, 250);
+    throw new Error(hata!);
+  } finally {
+    await satirYaz(satirId(id), 'bos', r, hata);
+  }
+}
+
 /** Kursat taslagi Etsy'de sildiyse yeniden acabilsin. */
 export async function taslakUnut(id: string): Promise<void> {
   const r = await kilitle(id);
-  delete r.listingId; delete r.resim; delete r.taslakTamam; delete r.ek;
+  delete r.listingId; delete r.resim; delete r.taslakTamam; delete r.ek; delete r.video; delete r.videoDenendi;
   await satirYaz(satirId(bundleBul(id).id), 'bos', r);
 }

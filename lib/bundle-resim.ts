@@ -71,12 +71,18 @@ async function tekZemin(k: Buffer, w: number, h: number): Promise<{ r: number; g
   return { r: Math.round(ort[0]), g: Math.round(ort[1]), b: Math.round(ort[2]) };
 }
 
-/** Bir kutucuk: beyaz zeminli cizim ortalanir, dolu resim kutuyu doldurur. Bos ya da cok uzun resim alinmaz. */
-export async function kutucuk(b: Buffer): Promise<Buffer | null> {
+/** Cizimin kucuk, duz hali. Bos ya da cok uzun resim alinmaz (null). */
+export async function sadelestir(b: Buffer): Promise<Buffer | null> {
   const k = await sharp(b).rotate().resize(1100, 1100, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).toColourspace('srgb').png({ compressionLevel: 1 }).toBuffer();
   const m = await sharp(k).metadata(), oran = m.width! / m.height!;
   if (oran > 2 || oran < 0.45) return null;
   if ((await sharp(k).stats()).channels.every((c) => c.stdev < 9)) return null;
+  return k;
+}
+
+/** Bir kutucuk: beyaz zeminli cizim ortalanir, dolu resim kutuyu doldurur. k: sadelestir() cikisi. */
+export async function kutucuk(k: Buffer, EN = 946, BOY = 742): Promise<Buffer> {
+  const m = await sharp(k).metadata();
   const temiz = await zeminTemiz(k), zemin = temiz ? null : await tekZemin(k, m.width!, m.height!);
   if (zemin) {
     const p = Math.round(Math.min(m.width!, m.height!) * 0.025); // kenardaki cerceve cizgisi atilir
@@ -85,8 +91,9 @@ export async function kutucuk(b: Buffer): Promise<Buffer | null> {
   }
   if (!temiz) return sharp(k).resize(EN, BOY, { fit: 'cover', position: 'attention' }).png({ compressionLevel: 1 }).toBuffer();
   const kirp = await sharp(k).trim({ background: '#ffffff', threshold: 14 }).toBuffer().catch(() => k);
-  const ic = await sharp(kirp).resize(EN - 70, BOY - 60, { fit: 'contain', background: '#ffffff' }).png({ compressionLevel: 1 }).toBuffer();
-  return sharp({ create: { width: EN, height: BOY, channels: 3, background: '#ffffff' } }).composite([{ input: ic, left: 35, top: 30 }]).png({ compressionLevel: 1 }).toBuffer();
+  const bx = Math.round(EN * 0.037), by = Math.round(BOY * 0.04);
+  const ic = await sharp(kirp).resize(EN - 2 * bx, BOY - 2 * by, { fit: 'contain', background: '#ffffff' }).png({ compressionLevel: 1 }).toBuffer();
+  return sharp({ create: { width: EN, height: BOY, channels: 3, background: '#ffffff' } }).composite([{ input: ic, left: bx, top: by }]).png({ compressionLevel: 1 }).toBuffer();
 }
 
 const svg = (s: string) => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + B + '" height="' + B + '">' + s + '</svg>');
@@ -94,7 +101,7 @@ async function bas(zemin: string, p: sharp.OverlayOptions[]): Promise<Buffer> {
   return sharp({ create: { width: B, height: B, channels: 3, background: zemin } }).composite(p).withMetadata({ density: 300 }).jpeg({ quality: 90, chromaSubsampling: '4:4:4' }).toBuffer();
 }
 
-const sade = (n: number) => (n >= 100 ? Math.floor(n / 50) * 50 : Math.floor(n / 10) * 10);
+export const sade = (n: number) => (n >= 100 ? Math.floor(n / 50) * 50 : Math.floor(n / 10) * 10);
 export const grupAdi = (ad: string) => temizle(ad.replace(/^\s*\d+\s*-\s*/, '').toUpperCase());
 
 export async function grupResmiCiz(ad: string, sayi: number, set: number, kutular: Buffer[]): Promise<Buffer> {
@@ -128,7 +135,7 @@ function sirala(l: { name: string; hedef: string }[], r: () => number) {
   return [...once, ...sonra];
 }
 
-async function sec(sets: { name: string; hedef: string }[], kac: number, tohum: string): Promise<{ id: string; k: Buffer }[]> {
+export async function sec(sets: { name: string; hedef: string }[], kac: number, tohum: string): Promise<{ id: string; k: Buffer }[]> {
   const r = zar(tohum), sira = sirala(sets, r), o: ({ id: string; k: Buffer } | null)[] = [], bas = Date.now();
   const kullan = new Set<string>();
   // Set azsa ikinci turda ayni setten baska cizim alinir
@@ -143,7 +150,7 @@ async function sec(sets: { name: string; hedef: string }[], kac: number, tohum: 
         if (!l.length) return null;
         const x = l[Math.floor(z * l.length)];
         kullan.add(x.id);
-        const k = await kutucuk(await indir(x));
+        const k = await sadelestir(await indir(x));
         return k && { id: x.id, k };
       } catch (e) { console.error('[bundle-resim]', s.name, e); return null; }
     }))));
@@ -157,17 +164,17 @@ async function sec(sets: { name: string; hedef: string }[], kac: number, tohum: 
 export async function resimHazirla(klasorId: string, grupId: string, tohum: number, dosyalar?: string[]): Promise<Hazir> {
   const g = await gruplar(klasorId);
   if (dosyalar && (!dosyalar.length || dosyalar.length > 9 || dosyalar.some((x) => !/^[\w-]{10,}$/.test(x)))) throw new Error('Çizim listesi hatalı');
-  const eski = dosyalar ? (await Promise.all(dosyalar.map(async (id) => ({ id, k: await kutucuk(await serviceDosyaIndir(id)) })))).filter((x): x is { id: string; k: Buffer } => !!x.k) : null;
+  const eski = dosyalar ? (await Promise.all(dosyalar.map(async (id) => ({ id, k: await sadelestir(await serviceDosyaIndir(id)) })))).filter((x): x is { id: string; k: Buffer } => !!x.k) : null;
   if (grupId === NASIL) {
     let l = eski;
     if (!l) { l = []; for (const x of karistir(g, zar(NASIL + tohum)).slice(0, 5)) { if (l.length >= 3) break; l.push(...(await sec(await serviceKisayollar(x.id), 1, x.id + tohum))); } }
     if (l.length < 3) throw new Error('Yeterli çizim bulunamadı');
-    return { ad: 'Nasıl indirilir', dosyalar: l.map((x) => x.id), resim: await nasilResmiCiz(l.map((x) => x.k)) };
+    return { ad: 'Nasıl indirilir', dosyalar: l.map((x) => x.id), resim: await nasilResmiCiz(await Promise.all(l.map((x) => kutucuk(x.k)))) };
   }
   const x = g.find((y) => y.id === grupId);
   if (!x) throw new Error('Alt klasör bulunamadı, sayfayı yenile');
   const s = await serviceKisayollar(x.id);
   const l = eski || (await sec(s, 9, x.id + tohum));
   if (l.length < 9) throw new Error(x.ad + ': yeterli çizim bulunamadı');
-  return { ad: x.ad, dosyalar: l.map((y) => y.id), resim: await grupResmiCiz(x.ad, s.reduce((t, y) => t + (adetBul(y.name) || 5), 0), s.length, l.map((y) => y.k)) };
+  return { ad: x.ad, dosyalar: l.map((y) => y.id), resim: await grupResmiCiz(x.ad, s.reduce((t, y) => t + (adetBul(y.name) || 5), 0), s.length, await Promise.all(l.map((y) => kutucuk(y.k)))) };
 }

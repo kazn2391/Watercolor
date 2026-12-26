@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Resimler from './resimler';
+import Video from './video';
 
 const PW_KEY = 'suzy_uret_pw'; // Uret sayfasiyla ayni sifre
 const PEMBE = '#c2187f';
@@ -95,6 +96,7 @@ export default function BundleSayfasi() {
                 ? <button style={{ ...dugme(YESIL), opacity: (is && !benim) || !k.yeterli ? 0.5 : 1 }} disabled={!!is || !k.yeterli} onClick={() => yap(k, 'taslak')}>{is === k.id + 'taslak' ? ilerleme : k.listingId ? 'Taslağı tamamla' : 'Etsy taslağı aç ($' + k.fiyat.toFixed(2) + ')'}</button>
                 : <p style={{ fontSize: 14, color: '#666', margin: 0 }}>Resimleri hazırlanınca Etsy düğmesi burada çıkar.</p>)}
               {k.taslakTamam && <a href={'https://www.etsy.com/your/shops/me/listing-editor/edit/' + k.listingId} target="_blank" rel="noopener noreferrer" style={dugme(YESIL)}>Etsy’de aç</a>}
+              {k.taslakTamam && <Video id={k.id} pw={pw} var_={k.video} onBitti={() => oku(pw)} />}
               {k.taslakTamam && <Resimler id={k.id} pw={pw} onBitti={() => oku(pw)} />}
               {k.listingId > 0 && <button style={{ background: 'none', border: 'none', color: '#777', fontSize: 14, minHeight: 40, textDecoration: 'underline' }} disabled={!!is} onClick={() => { if (window.confirm('Etsy’deki taslağı sildiysen bas. Yeniden taslak açabilirsin.')) yap(k, 'unut'); }}>Taslağı sildim, yeniden açacağım</button>}
               {benim && is.endsWith('diz') && <button style={{ background: 'none', border: 'none', color: '#777', fontSize: 14, minHeight: 40, textDecoration: 'underline' }} onClick={() => { dur.current = true; }}>Durdur</button>}

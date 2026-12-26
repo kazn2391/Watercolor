@@ -15,6 +15,8 @@ const nextConfig = {
     outputFileTracingIncludes: {
       '/api/paket/parca': ['./node_modules/@ffmpeg-installer/ffmpeg/**', './node_modules/@ffmpeg-installer/linux-x64/**'],
       '/api/hareket/yap': ['./node_modules/@ffmpeg-installer/ffmpeg/**', './node_modules/@ffmpeg-installer/linux-x64/**'],
+      '/api/bundle': ['./node_modules/@ffmpeg-installer/ffmpeg/**', './node_modules/@ffmpeg-installer/linux-x64/**'],
+      '/api/bundle/video': ['./node_modules/@ffmpeg-installer/ffmpeg/**', './node_modules/@ffmpeg-installer/linux-x64/**'],
       '/api/etsy/video': ['./node_modules/@ffmpeg-installer/ffmpeg/**', './node_modules/@ffmpeg-installer/linux-x64/**'],
     },
   },
