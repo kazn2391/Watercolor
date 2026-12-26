@@ -6,9 +6,11 @@ const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
 const DURUM: Record<string, string> = {
   plan: 'Sahneler yazılıyor', ciziliyor: 'Resimler çiziliyor',
   kapak: 'En iyiler seçiliyor, kapak ve Drive hazırlanıyor', hazir: 'Hazır', hazirlik: 'Resimler büyütülüyor, PNG yapılıyor',
-  taslak: 'Resimler büyütülüyor ve Etsy taslağı açılıyor (4-5 dakika)', bitti: 'Etsy taslağı açıldı', hata: 'Hata',
+  taslak: 'Etsy taslağı açılıyor', bitti: 'Etsy taslağı açıldı', hata: 'Hata',
+  tamamla: 'Taslak açıldı, eksikleri yüklenecek', tamamlaniyor: 'Taslağa resimler ve video yükleniyor',
 };
-const MESGUL = ['plan', 'ciziliyor', 'kapak', 'hazirlik', 'taslak'];
+const MESGUL = ['plan', 'ciziliyor', 'kapak', 'hazirlik', 'taslak', 'tamamlaniyor'];
+const eksikYaz = (t: any) => (t ? (t.hepsi ? '12 resim, video ve indirme dosyası tamam ✓' : [t.resimler ? 'resimler tamam' : t.resim + '/12 resim', t.video ? 'video var' : 'video yok', t.pdf ? 'indirme dosyası var' : 'indirme dosyası yok'].join(', ')) : '');
 
 const kart: React.CSSProperties = { background: 'white', borderRadius: 14, padding: 16, marginBottom: 14, border: '1px solid #e8e0d5' };
 const dugme = (renk = '#0b0b0b', yazi = 'white'): React.CSSProperties => ({
@@ -104,7 +106,7 @@ export default function UretSayfasi() {
   async function taslakAc() {
     if (!set || is) return;
     setIs('taslak');
-    setMesaj('Taslak açılıyor, 4-5 dakika sürer. Sayfayı kapatabilirsin.');
+    setMesaj('Taslak açılıyor. Resimleri ve videosu 5-10 dakikada yüklenir, sayfayı kapatabilirsin.');
     const istek = fetch('/api/etsy/create-draft?key=' + encodeURIComponent(pw), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -123,7 +125,7 @@ export default function UretSayfasi() {
     try {
       const r = await istek;
       const d = await r.json();
-      setMesaj(r.ok ? 'Taslak hazır. Etsy’de kontrol edip yayınla.' : d.error || 'Hata');
+      setMesaj(r.ok ? 'Taslak açıldı, şimdi resimleri ve videosu yükleniyor. Sette “tamam ✓” yazınca kontrol edip yayınla.' : d.error || 'Hata');
     } catch (e) { setMesaj('Bağlantı koptu, işlem sunucuda sürüyor olabilir.'); }
     setIs('');
     oku(pw);
@@ -280,8 +282,12 @@ export default function UretSayfasi() {
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 8px' }}>Setler</h2>
         <div style={{ background: '#faf7f2', borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 14 }}>
-          <b>{v.sirada > 0 ? v.sirada + ' set taslak sırasında' : 'Taslak sırası boş'}</b>
+          <b>{v.sirada > 0 ? v.sirada + ' set taslak sırasında' : 'Taslak sırası boş'}{v.yarim > 0 ? ', ' + v.yarim + ' taslak tamamlanıyor' : ''}</b>
           {v.sonIs && <div style={{ marginTop: 4, color: v.sonIs.hata ? '#b00' : '#555' }}>{new Date(v.sonIs.zaman).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · {v.sonIs.yazi}</div>}
+          {v.tara?.cift?.length > 0 && (
+            <div style={{ marginTop: 6, color: '#a60' }}>Etsy’de ikişer taslağı olan setler: {v.tara.cift.map((c: any) => c.no).join(', ')}. En dolusunu tamamlıyorum, boş kalanını sen silebilirsin.</div>
+          )}
+          <button style={{ ...dugme('#eee', '#222'), width: '100%', marginTop: 10 }} disabled={!!is} onClick={() => yap('tara', { is: 'sira' }, () => setMesaj('Başladı. Etsy’deki yarım taslakları bulup eksiklerini yüklüyor, sayfayı kapatabilirsin.'))}>{is === 'tara' ? 'Başlıyor…' : 'Yarım taslakları bul ve tamamla'}</button>
           {v.sirada > 0 && a.otoTaslak && a.denemeOnay && <button style={{ ...dugme(), width: '100%', marginTop: 10 }} disabled={!!is} onClick={() => yap('sira', { is: 'sira' }, () => setMesaj('Başladı. Sıradaki setlerin taslakları tek tek açılıyor, sayfayı kapatabilirsin.'))}>{is === 'sira' ? 'Başlıyor…' : 'Taslakları şimdi açmaya başla'}</button>}
         </div>
         {v.setler.length === 0 && <p style={{ color: '#666', margin: 0 }}>Henüz set yok. Bir konuda “3’lük deneme” ile başla.</p>}
@@ -289,7 +295,7 @@ export default function UretSayfasi() {
           <div key={s.id} style={{ borderTop: '1px solid #eee' }}>
             <button onClick={() => setiAc(s.id)} aria-expanded={acik === s.id} style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '14px 0', fontSize: 15, color: 'inherit' }}>
               <b>{s.numara ? s.numara + ' · ' : ''}{s.ad}</b> <span style={{ color: '#888' }}>{s.adet < 10 ? '(deneme)' : ''}</span>
-              <div style={{ fontSize: 13, color: s.status === 'hata' ? '#c00' : '#666', marginTop: 3 }}>{s.status === 'hazir' && s.adet >= 10 && !s.error ? (s.iptal ? 'Vazgeçtiğimiz tarz, taslağı kendiliğinden açılmaz' : s.kapakEski ? 'Kapağını yenile, sonra taslağı açılır' : a.otoTaslak ? 'Hazır, Etsy taslağı sırasında' : 'Hazır') : DURUM[s.status] || s.status}{s.error ? ': ' + s.error : ''}</div>
+              <div style={{ fontSize: 13, color: s.status === 'hata' ? '#c00' : '#666', marginTop: 3 }}>{s.status === 'hazir' && s.adet >= 10 && !s.error ? (s.iptal ? 'Vazgeçtiğimiz tarz, taslağı kendiliğinden açılmaz' : s.kapakEski ? 'Kapağını yenile, sonra taslağı açılır' : a.otoTaslak ? 'Hazır, Etsy taslağı sırasında' : 'Hazır') : DURUM[s.status] || s.status}{s.error ? ': ' + s.error : ''}{s.tamam && ['tamamla', 'tamamlaniyor', 'bitti'].includes(s.status) ? ' · ' + eksikYaz(s.tamam) : ''}</div>
             </button>
             {acik === s.id && (
               <div style={{ paddingBottom: 16 }}>
@@ -300,7 +306,7 @@ export default function UretSayfasi() {
                 {s.uyari && <p style={{ color: '#a60', fontSize: 14 }}>Bozuk resim kontrolü yapılamadı, resimlere kendin bak. Kapak ilk 5 resimle yapıldı. ({s.uyari})</p>}
                 {s.kapakEski && <p style={{ color: '#a60', fontSize: 14 }}>Bir resmi değiştirdin. Kapağı yenile, yoksa kapakta eski resim kalabilir.</p>}
                 <div style={izgara}>{satista.map(kare)}</div>
-                {yedekler.length > 0 && (<><h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Yedekler ({yedekler.length})</h3><div style={izgara}>{yedekler.map(kare)}</div></>)}
+                {yedekler.length > 0 && (<><h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>{s.yedekIcerde ? 'Müşteriye fazladan giden' : 'Yedekler'} ({yedekler.length})</h3><div style={izgara}>{yedekler.map(kare)}</div></>)}
 
                 {seciliResim && !kapakSira && (
                   <div style={{ background: '#f9f5ef', borderRadius: 10, padding: 12, marginTop: 12 }}>
@@ -356,9 +362,9 @@ export default function UretSayfasi() {
                   {s.status === 'hazir' && s.adet >= 10 && <button style={dugme('#1b7f3b')} disabled={!!is || mesgul || !!s.kapakEski} onClick={taslakAc}>Etsy taslağı aç</button>}
                   {s.status === 'hazir' && s.adet < 10 && !a.denemeOnay && <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('ayar', { is: 'ayar', denemeOnay: true })}>Denemeyi beğendim</button>}
                   {(s.status === 'taslak' || s.status === 'hazirlik') && Date.now() - new Date(s.updatedAt).getTime() > 8 * 60000 && (
-                    <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('sifir', { is: 'taslak_sifirla', setId: s.id }, () => setMesaj('Tekrar denemeden önce Etsy taslaklarına bak, yarım bir taslak kalmış olabilir.'))}>Takıldı, tekrar aç</button>
+                    <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('sifir', s.status === 'taslak' ? { is: 'sira' } : { is: 'taslak_sifirla', setId: s.id }, () => setMesaj('Başladı, kaldığı yerden sürüyor.'))}>Takıldı, sürdür</button>
                   )}
-                  {s.etsyUrl && <a href={s.etsyUrl} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#1b7f3b'), textDecoration: 'none' }}>Etsy’de kontrol et ve yayınla</a>}
+                  {s.etsyUrl && s.status === 'bitti' && <a href={s.etsyUrl} target="_blank" rel="noopener noreferrer" style={{ ...dugme('#1b7f3b'), textDecoration: 'none' }}>Etsy’de kontrol et ve yayınla</a>}
                 </div>
               </div>
             )}

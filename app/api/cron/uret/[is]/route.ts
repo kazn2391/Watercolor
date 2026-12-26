@@ -19,7 +19,9 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
     const ayar = await ayarOku();
     // Cizim yalniz otomatik acikken; hazir setlerin taslagi kendi ayariyla da calisir
     const taslakIsi = /^tur\d+$/.test(params.is) && ayar.otoTaslak && ayar.denemeOnay;
-    if (!ayar.otomatik && !taslakIsi) return NextResponse.json({ atlandi: 'otomatik kapali' });
+    const turMu = /^tur\d+$/.test(params.is);
+    // Acilmis taslak yarim kalmasin: tamamlama isi ayarlar kapaliyken de surer
+    if (!ayar.otomatik && !taslakIsi && !turMu) return NextResponse.json({ atlandi: 'otomatik kapali' });
 
     if (/^ciz\d+$/.test(params.is)) {
       const v = await konularOku();
@@ -56,8 +58,8 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
     }
 
     if (/^tur\d+$/.test(params.is)) {
-      const r = await siraAdimi(gizli);
       const adim = Number(new URL(req.url).searchParams.get('z')) || 1;
+      const r = await siraAdimi(gizli, { ilk: adim === 1, yalnizTamamla: !ayar.otomatik && !taslakIsi });
       if (r.devam && adim < EN_COK_ADIM) waitUntil(siraBaslat(gizli, adim + 1));
       return NextResponse.json(r);
     }

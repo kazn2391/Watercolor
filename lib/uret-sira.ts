@@ -1,5 +1,5 @@
 import { ayarOku, durumKap, eksikSay, hazirlikCalistir, iptalTarz, satirOku, satirYaz, setleriOku } from './uret';
-import { POST as taslakAc } from '@/app/api/etsy/create-draft/route';
+import { TAM_RESIM, denenebilir, tamamla, yarimlariBul } from './taslak-tamamla';
 
 // =====================================================================
 // TASLAK SIRASI: hazir setleri en eskiden baslayip tek tek Etsy TASLAGINA cevirir.
@@ -9,21 +9,36 @@ import { POST as taslakAc } from '@/app/api/etsy/create-draft/route';
 // =====================================================================
 
 const SITE = process.env.URET_SITE_URL || 'https://www.watercolorclipart.org';
-export const EN_COK_ADIM = 16;
+export const EN_COK_ADIM = 30;
 
 export const siradaMi = (x: any) => x.status === 'hazir' && !x.error && x.result.adet >= 10 && !x.result.kapakEski && !iptalTarz(x.result.konu);
 const not = (yazi: string, hata = false) => satirYaz('uret_tur', 'done', { yazi, hata, zaman: new Date().toISOString() });
 
 /** devam: sirada baska is var, hemen yeniden cagir. */
-export async function siraAdimi(gizli: string): Promise<{ devam: boolean; yazi: string }> {
+export async function siraAdimi(gizli: string, secim: { ilk?: boolean; yalnizTamamla?: boolean } = {}): Promise<{ devam: boolean; yazi: string }> {
+  // Zincirin basinda Etsy'deki yarim taslaklar bulunur (okunamazsa sira yine calisir)
+  if (secim.ilk) await yarimlariBul().catch((e) => console.error('[sira] yarimlar', e));
   const ayar = await ayarOku();
-  const hepsi = (await setleriOku(80)).reverse();
+  const hepsi = (await setleriOku(200)).reverse();
   const yas = (x: any) => Date.now() - new Date(x.updated_at).getTime();
   // Sunucu suresi dolup yarida kalan hazirlik: resimler kayitli, guvenle surer
   for (const x of hepsi) if (x.status === 'hazirlik' && yas(x) > 9 * 60000 && (await durumKap(x.id, 'hazirlik', 'hazir'))) { x.status = 'hazir'; x.error = null; }
   // Ayni anda tek set islenir: iki zincir birbirini sikistirmasin
-  const suren = hepsi.find((x) => (x.status === 'hazirlik' || x.status === 'taslak') && yas(x) < 9 * 60000);
+  const suren = hepsi.find((x) => ['hazirlik', 'taslak', 'tamamlaniyor'].includes(x.status) && yas(x) < 9 * 60000);
   if (suren) return { devam: false, yazi: suren.result.ad + ' zaten isleniyor' };
+
+  // Once acilmis taslaklar tamamlanir, sonra yenisi acilir
+  const yarim = hepsi.find(denenebilir);
+  if (yarim) {
+    const ad = (yarim.result.numara ? yarim.result.numara + ' ' : '') + yarim.result.ad;
+    await not(ad + ': taslağına resimler ve video yükleniyor');
+    const t = await tamamla(yarim.id, 250000);
+    const son = await satirOku(yarim.id);
+    const bitti = !!son?.result.tamam?.hepsi;
+    await not(ad + ': ' + (bitti ? 'taslağı tamam ✓ (' + TAM_RESIM + ' resim, video, indirme dosyası)' : t.yazi), !bitti && !!son?.error);
+    return { devam: t.devam, yazi: ad + ' ' + t.yazi };
+  }
+  if (secim.yalnizTamamla) return { devam: false, yazi: 'yarim taslak yok' };
   const s = hepsi.find(siradaMi);
   if (!s) return { devam: false, yazi: 'sirada set yok' };
   const ad = (s.result.numara ? s.result.numara + ' ' : '') + s.result.ad;
@@ -48,6 +63,7 @@ export async function siraAdimi(gizli: string): Promise<{ devam: boolean; yazi: 
   }
 
   await not(ad + ': Etsy taslağı açılıyor');
+  const { POST: taslakAc } = await import('@/app/api/etsy/create-draft/route');
   const cevap = await taslakAc(
     new Request('https://ic.cagri/api/etsy/create-draft?key=' + encodeURIComponent(gizli), {
       method: 'POST',
@@ -65,7 +81,7 @@ export async function siraAdimi(gizli: string): Promise<{ devam: boolean; yazi: 
   );
   const ok = cevap.status === 200;
   const mesaj = ok ? '' : String((await cevap.json().catch(() => ({}))).error || cevap.status).slice(0, 200);
-  await not(ad + (ok ? ': taslağı açıldı ✓' : ': taslak açılamadı. ' + mesaj), !ok);
+  await not(ad + (ok ? ': taslağı açıldı, şimdi resimleri yüklenecek' : ': taslak açılamadı. ' + mesaj), !ok);
   // Hata (kredi, Etsy izni) butun setleri pes pese bozmasin: zincir durur
   return { devam: ok, yazi: ad + (ok ? ' taslak' : ' hata') };
 }

@@ -30,6 +30,7 @@ import {
   type Konu,
 } from '@/lib/uret';
 import { siraBaslat, siradaMi } from '@/lib/uret-sira';
+import { birakilanlariAc } from '@/lib/taslak-tamamla';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
   if (y) return y;
   try {
     const setId = new URL(req.url).searchParams.get('set');
-    const [ayar, konular, sonSetler, acik, tur] = await Promise.all([ayarOku(), konularOku(), setleriOku(), acikSetler(), satirOku('uret_tur')]);
+    const [ayar, konular, sonSetler, acik, tur, tara] = await Promise.all([ayarOku(), konularOku(), setleriOku(), acikSetler(), satirOku('uret_tur'), satirOku('uret_tara')]);
     // Son 8 set ve taslagi hala acilmamis eskiler gorunur
     const setler = [...sonSetler, ...acik.filter((x) => x.result.adet >= 10 && !sonSetler.some((y) => y.id === x.id))].sort((x, y) => (x.id < y.id ? 1 : -1));
     let resimler: any[] = [];
@@ -59,6 +60,8 @@ export async function GET(req: Request) {
       konular,
       sirada: acik.filter(siradaMi).length,
       sonIs: tur?.result || null,
+      yarim: acik.filter((x) => ['tamamla', 'tamamlaniyor'].includes(x.status)).length,
+      tara: tara?.result || null,
       setler: setler.map((s) => {
         const { sahneler, hareket: h, ...kalan } = s.result || {};
         return {
@@ -88,6 +91,7 @@ export async function POST(req: Request) {
       case 'sira': {
         const gizli = process.env.CRON_SECRET;
         if (!gizli) return hata('CRON_SECRET yok');
+        await birakilanlariAc();
         waitUntil(siraBaslat(gizli, 1));
         return NextResponse.json({ ok: true });
       }

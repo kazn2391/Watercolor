@@ -477,7 +477,13 @@ export function hareketYazi<T extends { title: string; tags: string[]; descripti
     o.tags.push(HAREKET_TAG);
   }
   if (!/animated GIF/i.test(o.description)) {
-    const not = 'ALSO INCLUDED: ' + adet + ' designs from this set also come as animated GIFs (transparent background, ' + GIF_BOY + ' x ' + GIF_BOY + ' px) and as short MP4 clips on white. They gently move and blink. Made for screens: digital cards, social posts, slides and Canva. For printing, please use the still image files.';
+    // Musteri fazladan ne aldigini tek bakista gorsun
+    const not = [
+      'PLUS ' + adet + ' ANIMATED FILES:',
+      '• ' + adet + ' animated GIF files (transparent background, ' + GIF_BOY + ' x ' + GIF_BOY + ' px)',
+      '• ' + adet + ' MP4 video files (white background, 1080 x 1080 px)',
+      adet + ' designs from this set gently move and blink. You will find them in the "Animated" folder of your download. Made for screens: digital cards, social posts, slides and Canva. For printing, please use the still image files.',
+    ].join('\n');
     const i = o.description.search(/^\s*[─━]{5,}/m);
     o.description = i > 0 ? o.description.slice(0, i).trimEnd() + '\n\n' + not + '\n\n' + o.description.slice(i).replace(/^\s+/, '') : o.description.trimEnd() + '\n\n' + not;
   }

@@ -22,9 +22,10 @@ import { rewritePdfDownloadLink } from '@/lib/pdf-rewrite';
 import { kapakYap } from '@/lib/kapak';
 import { kapakIcinSec } from '@/lib/kapak-sec';
 import { taslakKilitle, taslakSonuc, setHazirla, setDosyalari } from '@/lib/uret';
-import { klasorAdla } from '@/lib/uret-hedef';
 import { hareketYazi } from '@/lib/hareket';
-import { hareketVideoda } from '@/lib/hareket-is';
+import { BONUS_IMAGE_URL, buildAltText } from '@/lib/taslak-tamamla';
+import { siraBaslat } from '@/lib/uret-sira';
+import { waitUntil } from '@vercel/functions';
 import {
   createDraftListing,
   uploadListingImage,
@@ -38,8 +39,6 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
-
-const BONUS_IMAGE_URL = 'https://qugrildnvbvrtxcltefy.supabase.co/storage/v1/object/public/etsy-videos/suzypic.jpg';
 
 const PROP_CRAFT = 47626759760;
 const PROP_OCCASION = 46803063641;
@@ -164,23 +163,6 @@ async function describeImageBuffer(buf: Buffer): Promise<string> {
     if (b.type === 'text') t += b.text;
   }
   return t.trim().slice(0, 150);
-}
-
-function buildAltText(altBase: string, rank: number, total: number): string {
-  const variants = [
-    altBase + ' high resolution clipart design',
-    altBase + ' printable digital download',
-    altBase + ' for crafts cards and scrapbooking',
-    altBase + ' commercial use clipart set',
-    altBase + ' watercolor style design element',
-    altBase + ' digital art file',
-    altBase + ' for sublimation and print projects',
-    altBase + ' instant download craft supply',
-    altBase + ' digital clipart illustration',
-    altBase + ' design ' + rank + ' of ' + total,
-  ];
-  const v = variants[(rank - 1) % variants.length];
-  return v.slice(0, 250);
 }
 
 async function uploadListingImageWithRetry(
@@ -416,7 +398,8 @@ export async function POST(req: Request) {
     }
 
     const needsAllImages = generatePng || upscaleImages;
-    const imagesToDownload = needsAllImages ? folder.images : top10;
+    // Otomatik sette resimler sonraki adimda yuklenir, burada yalniz bakilan ikisi yeter
+    const imagesToDownload = needsAllImages ? folder.images : uretSet ? top10.slice(0, 2) : top10;
 
     const allImageBuffers: Buffer[] = new Array(imagesToDownload.length).fill(null);
 
@@ -587,7 +570,7 @@ export async function POST(req: Request) {
     // ===== NEON KAPAK (mockup) - hata olursa taslak yine de acilir =====
     let kapakBuf: Buffer | null = null;
     let videoSatir: string[] = [];
-    if (kapakFileId) {
+    if (kapakFileId && !uretSet) {
       try {
         kapakBuf = await dosyaIndir(kapakFileId);
         await sharp(kapakBuf).metadata();
@@ -630,13 +613,13 @@ export async function POST(req: Request) {
     // Fonksiyon siniri 300 sn: videoya kalan sureden pay ayrilir
     const videoSuresi = () => Math.min(120000, 285000 - (Date.now() - t0));
     const videoPromise: Promise<{ ok: boolean; buf?: Buffer; err?: string }> = (async () => {
+      if (uretSet) throw new Error('sonraki adimda');
       if (videoSuresi() < 45000) throw new Error('sure kalmadi');
       const girdi = await setVideoHazirla(
         folder.images.length,
         async (i) => (upscaleApplied && upscaledBuffers[i]) || allImageBuffers[i] || (await dosyaIndir(folder.images[i].id)),
         {
           satir1: vSatir1, satir2: vSatir2, adet: folder.imageCount, png: finalHasPngSubfolder,
-          ...(uretSet && uretSet.hareketAdet > 0 ? { ...(await hareketVideoda(uretSet.isNo)), hareketAdet: uretSet.hareketAdet } : {}),
         }
       );
       return { ok: true, buf: await setVideoIste(girdi, videoSuresi()) };
@@ -703,6 +686,20 @@ export async function POST(req: Request) {
 
     await Promise.all(propertyUpdates);
     log('[' + elapsed() + '] Tum property update tamamlandi');
+
+    // ===== OTOMATIK SET: resimler, video ve indirme dosyasi AYRI adimlarda yuklenir =====
+    // Hepsi bu cagriya sigmiyordu, sure bitince taslak yarim kaliyordu (lib/taslak-tamamla.ts)
+    if (uretSet) {
+      const adres = 'https://www.etsy.com/your/shops/me/listing-editor/edit/' + listingId;
+      await taslakSonuc(uretSetId, listingId, adres, null, seo.altBase);
+      clearInterval(heartbeat);
+      flushEnabled = false;
+      const sonuc = { success: true, listingId, shop: shopLabel, category: catLabel, etsyEditUrl: adres, seo, steps };
+      await writeJob({ status: 'done', result: sonuc });
+      // Elle acildiysa zincir buradan baslar; sirayla acildiysa zincir zaten calisiyor
+      if (url.hostname !== 'ic.cagri' && process.env.CRON_SECRET) waitUntil(siraBaslat(process.env.CRON_SECRET, 2));
+      return NextResponse.json(sonuc);
+    }
 
     // ===== ETSY RESIM UPLOAD - SIRALI (Etsy listing'i kilitler) =====
     log('[' + elapsed() + '] Etsy resim upload basliyor sirali (' + top10.length + ' resim)');
@@ -818,8 +815,7 @@ export async function POST(req: Request) {
         const newFolderName = folderNumber
           ? folderNumber + ' - ' + seo.title
           : seo.title;
-        if (uretSet) await klasorAdla(folderId, newFolderName);
-        else await renameDriveFolder(folderId, newFolderName);
+        await renameDriveFolder(folderId, newFolderName);
         log('[' + elapsed() + '] Drive klasor adi guncellendi');
       }
     } catch (renameErr: any) {
@@ -843,7 +839,6 @@ export async function POST(req: Request) {
     };
 
     await writeJob({ status: 'done', result: payload });
-    if (uretSetId) await taslakSonuc(uretSetId, listingId, payload.etsyEditUrl, null);
     return NextResponse.json(payload);
   } catch (err: any) {
     clearInterval(heartbeat);
