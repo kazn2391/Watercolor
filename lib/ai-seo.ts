@@ -10,6 +10,7 @@ interface SeoInput {
   hasPngSubfolder?: boolean;
   folderNumber?: string;
   productType?: 'auto' | 'line_art';
+  hareketAdet?: number; // hareketli olan tasarim sayisi, yoksa 0
 }
 
 export interface SeoOutput {
@@ -25,14 +26,6 @@ export interface SeoOutput {
 }
 
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
-
-const BONUS_GIFT_NOTE = [
-  '',
-  '─────────────────────────',
-  '🎁 SPECIAL BONUS GIFT',
-  'As a thank you for supporting our small studio, every order includes a FREE bonus pack of 100+ additional designs - automatically delivered with your bundle. A little something from our hearts to yours 🤍',
-  '─────────────────────────',
-].join('\n');
 
 const AI_DISCLOSURE_NOTE = [
   '',
@@ -51,6 +44,27 @@ function buildWholeShopNote(folderNumber: string): string {
     '─────────────────────────',
   ].join('\n');
 }
+
+/**
+ * Aciklamanin en basi: musteri ne aldigini ilk satirlarda gorur. Koddan yazilir, sayilar hep dogrudur.
+ * Ilk satirda setin adi durur (arama icin). 30 tasarim iki turde gelir, 60 ayri cizim sanilmasin.
+ */
+export function aciklamaBasi(b: { baslik: string; adet: number; png: boolean; jpg: boolean; hareketAdet?: number }): string {
+  const ad = b.baslik.split('|').map((x) => x.trim()).filter(Boolean).slice(0, 2).join(', ').toUpperCase();
+  const h = b.hareketAdet || 0;
+  return [
+    ad, '',
+    'WHAT YOU GET: ' + b.adet + ' DESIGNS',
+    ...(b.png ? ['• ' + b.adet + ' PNG files (transparent background)'] : []),
+    ...(b.jpg ? ['• ' + b.adet + ' JPG files (' + (b.png ? 'white background' : 'high resolution') + ')'] : []),
+    ...(h ? ['', 'PLUS ' + h + ' ANIMATED DESIGNS', '• ' + h + ' animated GIF files (transparent background)', '• ' + h + ' MP4 video files (white background)'] : []),
+    '', 'PLUS A FREE BONUS GIFT 🎁', '• 100+ extra designs, included with every order',
+    '', 'Instant digital download, no physical item will be shipped. Commercial use included.',
+  ].join('\n');
+}
+
+/** Hareketli dosyalar icin kullanim notu: tanitim yazisinin sonuna girer. */
+export const HAREKET_NOTU = 'ABOUT THE ANIMATED FILES:\nYou will find them in the "Animated" folder of your download. The characters gently move and blink. GIF size is 800 x 800 px, MP4 size is 1080 x 1080 px. Made for screens: digital cards, social posts, slides and Canva. For printing, please use the PNG and JPG files.';
 
 export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   const pngBoost = input.hasPngSubfolder === true;
@@ -81,7 +95,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
       'In description, mention: tattoo flash, fine line tattoo, minimalist tattoo, ink illustration, line art. ' +
       'REQUIRED TAGS (always include): "line art clipart", "tattoo design", "fineline tattoo", "ink illustration". ' +
       'REMOVE FROM REQUIRED: "watercolor clipart" (this is line art, not watercolor). ' +
-      'In description WHAT YOU GET section, mention "line art" and "ink illustration" instead of "watercolor". '
+      'In the description, mention "line art" and "ink illustration" instead of "watercolor". '
     : '';
 
   const rules = [
@@ -255,14 +269,13 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     '  This paragraph is read by THREE audiences: the buyer scanning the first lines, Google (first 160 chars become the search snippet), and AI shopping assistants (ChatGPT, Gemini, Copilot, Google AI Mode) which now surface Etsy listings.',
     '  All three need the same thing: FACTS, immediately. An AI assistant that cannot extract count, format, resolution and license from this paragraph will not recommend the listing.',
     '  NO emotional opening. NO poetic language. NO "bring a touch of whimsy", NO "lovingly created", NO "enchanting". Those belong in Paragraph 2 if anywhere.',
-    '  Write 4-5 short declarative sentences in this exact order:',
+    '  A product list (counts, formats, bonus gift, instant download, commercial use) is added ABOVE this paragraph automatically. Do not repeat that list.',
+    '  Write 3 short declarative sentences in this exact order:',
     '    1. "A set of {count} {vibe} {subject} clipart images, ' + specSentence + '."',
     '    2. Resolution: "Each file is {resolution} pixels" - use 4032 x 4032 pixels if the upscale ran, otherwise say "high resolution".',
     pngBoost
       ? '    3. "Transparent background with no white box, ready to layer onto any project."'
       : '    3. "Print-ready at home or through a professional print service."',
-    '    4. "Instant digital download - no physical item will be shipped."',
-    '    5. "Commercial use is included for up to 500 finished products per design."',
     '  Then ONE short sentence naming the top 4-5 use cases.',
     '  Keep every sentence under 20 words. Plain, concrete, verifiable.',
     '  Naturally include: "clipart", the subject, the vibe word, the format word.',
@@ -283,17 +296,13 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
       ? '  1 sentence mentioning broader categories. Use 2-3 of these naturally: line art clipart, minimalist illustrations, ink illustrations, tattoo flash designs, boho line art.\n  Example: "These minimalist illustrations fit beautifully into tattoo flash collections, junk journal projects, and ink illustration portfolios."'
       : '  1 sentence mentioning broader categories the design fits. Use 2-3 of these naturally: fantasy clipart, whimsical art, boho illustrations, cottagecore aesthetic, kawaii designs, watercolor art.\n  Example: "These whimsical illustrations fit beautifully into fantasy clipart collections, boho aesthetic projects, and watercolor art portfolios."',
 
-    'PARAGRAPH 5 (WHAT YOU GET):',
-    '  Start: "WHAT YOU GET:"',
-    isLineArt
-      ? '  Specific: file count, format (' + formatToken + '), resolution (4032x4032 if upscale ran, otherwise high resolution), 300 DPI, line art / ink illustration on white background.'
-      : '  Specific: file count, format (' + formatToken + '), resolution (4032x4032 if upscale ran, otherwise high resolution), 300 DPI, transparent background note if PNG.',
+    'Do NOT write a "WHAT YOU GET" section or any list of file counts: the system adds it at the very top.',
 
-    'PARAGRAPH 6 (COMMERCIAL USE - GOLD for POD sellers):',
+    'PARAGRAPH 5 (COMMERCIAL USE - GOLD for POD sellers):',
     '  Start: "COMMERCIAL USE:"',
     '  State: "Small business commercial use is included! Use these designs on physical products you sell (up to 500 items per design). Please do not resell the files themselves or share them as-is."',
 
-    'PARAGRAPH 7 (CTA - FINAL paragraph of YOUR output):',
+    'PARAGRAPH 6 (CTA - FINAL paragraph of YOUR output):',
     '  1 sentence: purchase, download the file, start creating. Do NOT say ZIP. Do NOT mention country.',
 
     'IMPORTANT: Do NOT add any AI disclosure or "Files made with AI" line - this is appended automatically by the system after your output. End your description after the CTA paragraph.',
@@ -302,9 +311,9 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     isLineArt
       ? '- Use "line art" 3-4 times naturally throughout\n- Use the vibe word (minimalist/sketchy/fine line/etc) 3-4 times\n- Use "ink illustration" 2-3 times\n- NEVER use "watercolor" (wrong product)'
       : '- Use "clipart" 3-4 times naturally throughout\n- Use the vibe word you chose 3-4 times (whatever it is - quirky, cottagecore, boho, etc)\n- Use "watercolor" 2-3 times',
-    '- Use "digital download" or "instant download" at least once in Paragraph 1 and once more later',
+    '- Use "digital download" or "instant download" at least once in your text',
     '- ' + formatRule,
-    '- NEVER use "jpg" as a search keyword in description (only mention in WHAT YOU GET section as file format)',
+    '- NEVER use "jpg" as a search keyword in description (only mention it once as a file format)',
 
     '=== OTHER FIELDS ===',
     isLineArt
@@ -339,7 +348,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     '',
     'CRITICAL REMINDERS:',
     '- BANNED: "hand painted", "handmade", "hand crafted" and every similar claim of manual creation. Watercolor STYLE is fine, painted by hand is not.',
-    '- PARAGRAPH 1 = FACTS ONLY. Count, format, resolution, instant download, commercial use. No emotional opening sentence at all.',
+    '- PARAGRAPH 1 = FACTS ONLY. Count, format, resolution. No emotional opening sentence at all.',
     '- TITLE SLOT 1 = "{number} {Subject} Clipart ' + formatToken + '" - clean and direct, NO vibe word, NO "Watercolor"',
     isLineArt
       ? '- TITLE SLOT 2 = style words, "Line Art" or "Ink" MUST be here'
@@ -500,13 +509,16 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
 
   if (typeof parsed.description !== 'string') parsed.description = '';
 
-  parsed.description = stripBannedClaims(parsed.description);
+  // Liste koddan yazilir: Claude yine de yazdiysa o bolum cikar, ayni sey iki kez yazmasin
+  parsed.description = stripBannedClaims(parsed.description).replace(/(^|\n)[ \t]*WHAT YOU GET\b[^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*(?:\n[ \t]*\n(?:[ \t]*[•*-][^\n]*(?:\n|$))+)?/i, '$1').replace(/\n{3,}/g, '\n\n').trim();
 
-  // 1. AI Disclosure (Etsy 2026 Creativity Standards compliance)
+  // 1. En basta musterinin aldigi liste (hediye dahil)
+  parsed.description = aciklamaBasi({
+    baslik: parsed.title, adet: input.fileCount, png: pngBoost || (input.hasPng && !input.hasJpg), jpg: input.hasJpg, hareketAdet: input.hareketAdet,
+  }) + '\n\n' + parsed.description + (input.hareketAdet ? '\n\n' + HAREKET_NOTU : '');
+
+  // 2. AI Disclosure (Etsy 2026 Creativity Standards compliance)
   parsed.description = parsed.description.trimEnd() + '\n' + AI_DISCLOSURE_NOTE;
-
-  // 2. Bonus Gift mesaji
-  parsed.description = parsed.description.trimEnd() + '\n' + BONUS_GIFT_NOTE;
 
   // 3. Whole shop notu (varsa) en sona
   if (input.folderNumber && input.folderNumber.length > 0) {

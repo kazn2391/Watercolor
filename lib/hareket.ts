@@ -479,7 +479,7 @@ export function hareketYazi<T extends { title: string; tags: string[]; descripti
   if (!/animated GIF/i.test(o.description)) {
     // Musteri fazladan ne aldigini tek bakista gorsun
     const not = [
-      'PLUS ' + adet + ' ANIMATED FILES:',
+      'PLUS ' + adet + ' ANIMATED DESIGNS:',
       '• ' + adet + ' animated GIF files (transparent background, ' + GIF_BOY + ' x ' + GIF_BOY + ' px)',
       '• ' + adet + ' MP4 video files (white background, 1080 x 1080 px)',
       adet + ' designs from this set gently move and blink. You will find them in the "Animated" folder of your download. Made for screens: digital cards, social posts, slides and Canva. For printing, please use the still image files.',

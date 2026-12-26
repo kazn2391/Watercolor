@@ -477,9 +477,10 @@ export async function POST(req: Request) {
       hasPngSubfolder: optimisticPngSubfolder,
       folderNumber,
       productType,
+      hareketAdet: uretSet?.hareketAdet || 0,
     });
     if (uretSet && uretSet.hareketAdet > 0) {
-      // PNG ve JPG onde kalir: hareketli yalniz sonda gecer (1 etiket, baslik sonu, aciklama sonu)
+      // PNG ve JPG onde kalir: hareketli baslikta sonda, etiketlerde bir tane (aciklama basi ai-seo'da yazilir)
       Object.assign(seo, hareketYazi(seo, uretSet.hareketAdet, true));
       log('Hareketli: ' + uretSet.hareketAdet + ' adet, yaziya eklendi');
     }
