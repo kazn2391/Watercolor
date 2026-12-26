@@ -52,7 +52,7 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
         }
         baslayan.push(k.ad);
       }
-      // Onayli konu azaldiysa ve oneri beklemiyorsa yeni liste hazirla (onayi Kursat verir). Arama paralidir: gunde en cok iki kez
+      // Onayli konu azaldiysa ve oneri beklemiyorsa yeni liste hazirla (onayi Kursat verir): gunde en cok iki kez
       let yeniKonu = 0;
       if (['ciz1', 'ciz5'].includes(params.is) && !v.konular.some((k) => k.durum === 'bekliyor') && v.konular.filter((k) => k.durum === 'onayli').length < 2) yeniKonu = (await konuSec()).length;
       return NextResponse.json({ baslayan, durdu, yeniKonu });

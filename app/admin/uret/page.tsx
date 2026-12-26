@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ARANANLAR, TARIH } from '@/lib/konu-liste';
 
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
 const DURUM: Record<string, string> = {
@@ -31,6 +32,7 @@ export default function UretSayfasi() {
   const [mesaj, setMesaj] = useState('');
   const [is, setIs] = useState('');
   const [yeniKonu, setYeniKonu] = useState('');
+  const [kelime, setKelime] = useState('');
   const [yeniTarz, setYeniTarz] = useState('suluboya');
   const [yeniModel, setYeniModel] = useState('farkli');
   const [hedefLink, setHedefLink] = useState('');
@@ -237,7 +239,7 @@ export default function UretSayfasi() {
       <section style={kart}>
         <h2 style={{ fontSize: 18, margin: '0 0 6px' }}>Konular</h2>
         <p style={{ fontSize: 14, color: '#666', margin: '0 0 12px' }}>
-          Pazarda satanlardan 7 konu önerir, telifli konuları eler. Pazarı haftada bir araştırır, aradaki aramalar ucuzdur.
+          Aranan kelimelerden 7 konu önerir: 3 köpek, 2 rakibi az hayvan, 1 Etsy önerisi, 1 yaklaşan gün. Web araması yapmaz, bir basış yaklaşık 3 sent.
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           <button style={dugme()} disabled={!!is} onClick={() => yap('konu', { is: 'konu_sec' })}>
@@ -246,6 +248,27 @@ export default function UretSayfasi() {
           {konular.some((k: any) => k.durum === 'bekliyor') && (
             <button style={dugme(YESIL, '#0b0b0b')} disabled={!!is} onClick={() => yap('onay', { is: 'konu_durum', id: 'hepsi', durum: 'onayli' })}>Hepsini onayla</button>
           )}
+        </div>
+        <div style={{ background: '#faf7f2', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+          <b style={{ fontSize: 15 }}>İnsanlar ne arıyor?</b>
+          <p style={{ fontSize: 13, color: '#666', margin: '4px 0 10px' }}>Birine bas, o konudan 3 fikir çıkar. Sayı ayda kaç kez arandığıdır, yaklaşıktır.</p>
+          {([['cok', 'Çok aranıyor', '#fff'], ['az', 'Aranıyor, rakibi az', YESIL], ['kutu', 'Etsy arama kutusunun önerdikleri', '#fff']] as const).map(([g, ad, renk]) => (
+            <div key={g} style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{ad}</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {ARANANLAR.filter((x) => x.grup === g).map((x) => (
+                  <button key={x.id} disabled={!!is} onClick={() => yap('k_' + x.id, { is: 'konu_sec', kelime: x.id })} style={{ minHeight: 44, padding: '6px 12px', background: renk, color: '#0b0b0b', border: '1px solid #ddd', borderRadius: 10, fontSize: 15 }}>
+                    {is === 'k_' + x.id ? 'Bulunuyor…' : <>{x.tr}{x.ara ? <span style={{ fontSize: 12, color: '#555' }}> {Math.floor(x.ara / 1000)} bin</span> : null}</>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input id="aranan-kelime" aria-label="Kendi kelimen" placeholder="Kendi kelimen, örnek: tilki" value={kelime} onChange={(e) => setKelime(e.target.value)} style={{ ...girdi, marginBottom: 0, minWidth: 0, flex: 1 }} />
+            <button style={dugme()} disabled={!!is || !kelime.trim()} onClick={() => yap('k_yazi', { is: 'konu_sec', kelime }, () => setKelime(''))}>{is === 'k_yazi' ? 'Bulunuyor…' : '3 fikir bul'}</button>
+          </div>
+          <p style={{ fontSize: 12, color: '#777', margin: '8px 0 0' }}>Son bakış: {TARIH.split('-').reverse().join('.')}</p>
         </div>
         {konular.map((k: any) => (
           <div key={k.id} style={{ borderTop: '1px solid #eee', padding: '12px 0' }}>

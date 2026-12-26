@@ -469,7 +469,7 @@ export function hareketYazi<T extends { title: string; tags: string[]; descripti
   if (!o.tags.some((t) => /animated/i.test(t))) {
     if (o.tags.length >= 13) {
       // En zayif etiket cikar: format, clipart, dijital ve sulu boya etiketlerine dokunulmaz
-      const korunan = /png|jpg|clip\s?art|digital|download|printable|sublimation|watercolor|line art|ink /i;
+      const korunan = /png|jpg|clip\s?art|digital|download|printable|sublimation|watercolor|line art|ink |junk/i;
       let i = o.tags.length - 1;
       while (i >= 3 && korunan.test(o.tags[i])) i--;
       o.tags.splice(i >= 3 ? i : o.tags.length - 1, 1);

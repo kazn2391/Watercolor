@@ -2,6 +2,7 @@ import { supabaseAdmin } from './supabase';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
 import { type HareketIs, EN_AZ, hareketBiten, hareketIlerle, hareketSay, hareketSil } from './hareket-is';
 import { claudeJson } from './claude-json';
+import { yuvaSec, yuvaTek } from './konu-liste';
 import { kapakYap } from './kapak';
 import { kapakIcinSec } from './kapak-sec';
 import { webhookImza } from './uret-yetki';
@@ -70,6 +71,8 @@ export interface Konu {
   tarz: 'suluboya' | 'murekkep';
   model: ModelAdi;
   tek?: boolean; // true: butun resimlerde ayni karakter
+  kelime?: string; // Etsy'de aranan ana kelime (dog), basliga ve etiketlere girer
+  cins?: string; // dar kelime (dachshund)
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
 }
 
@@ -166,88 +169,69 @@ export async function acikSetler(): Promise<any[]> {
 }
 
 // ---------------------------------------------------------------- 1) konu secimi
-const NOT_GUN = 7;
-
 /**
- * Pazar arastirmasi: pahali olan kisim web aramasidir (her aramada okunan sayfalar yeniden odenir).
- * Bu yuzden haftada BIR yapilir, kisa not olarak saklanir; konu bulma o nottan secer.
- * etsy.com BILEREK engelli: Etsy, sayfalarinin izinsiz otomatik taranmasini yasakliyor.
- * etsy_jobs: uret_pazar { tarih, notlar, verilen: daha once onerilen adlar }
+ * Konular elle arastirilmis listeden (lib/konu-liste.ts) gelir: hangi konu oldugunu KOD secer,
+ * yapay zeka yalniz taze bir fikir yazar. Web aramasi yok, bir basis yaklasik 3 sent.
+ * etsy_jobs: uret_pazar { verilen: daha once onerilen adlar, sayac: konu basina kac kez kullanildi }
+ * istek: bos ise 7 konuluk karisim; listeden bir id ya da serbest yazi ise o konudan 3 fikir.
  */
-async function pazarNotu(): Promise<{ tarih: string; notlar: string[]; verilen: string[] }> {
-  const v = (await satirOku('uret_pazar'))?.result || { tarih: '', notlar: [], verilen: [] };
-  if (v.notlar.length && Date.now() - new Date(v.tarih).getTime() < NOT_GUN * 86400000) return v;
-  try {
-    const j = await claudeJson(
-      'Today is ' + new Date().toISOString().slice(0, 10) + '. Research what clipart and digital illustration themes are selling NOW on Etsy: bestseller rankings from Etsy research tools (EtsyHunt / eHunt, Alura, eRank, EverBee blogs), Etsy trend reports, seasonal selling calendars for the next 12 weeks. Judge the market in general.\n' +
-      'You have only 3 searches, make them broad. Then write 25 to 35 short notes in English, each max 30 words: the subject or trend, the concrete evidence with its source name, and whether it is year-round or seasonal (with date). Only what you really found, say so when evidence is weak. No brands or known characters.\n' +
-      'JSON only: {"notlar":["..."]}',
-      { maxTokens: 3500, anahtar: 'notlar', is: 'Pazar araştırması', tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, blocked_domains: ['etsy.com'] }] }
-    );
-    const notlar = (Array.isArray(j.notlar) ? j.notlar : []).map((x: any) => String(x).slice(0, 300)).filter((x: string) => x && !yasakMi(x)).slice(0, 40);
-    if (notlar.length < 5) throw new Error('Pazar arastirmasi bos dondu, tekrar dene');
-    const yeni = { tarih: simdi(), notlar, verilen: v.verilen || [] };
-    await satirYaz('uret_pazar', 'done', yeni);
-    return yeni;
-  } catch (e) {
-    if (!v.notlar.length) throw e;
-    // Arastirma olmadiysa eski notla devam; her basista yeniden denenip para yakmasin diye bir gun ertelenir
-    const eski = { ...v, tarih: new Date(Date.now() - (NOT_GUN - 1) * 86400000).toISOString() };
-    await satirYaz('uret_pazar', 'done', eski);
-    return eski;
-  }
-}
-
-/** Haftalik pazar notundan 7 konu onerir. Arama yapmadigi icin ucuzdur. */
-export async function konuSec(): Promise<Konu[]> {
-  const eski = await konularOku();
-  const setler = await setleriOku(40);
-  const pazar = await pazarNotu();
+export async function konuSec(istek: string = ''): Promise<Konu[]> {
+  istek = istek.trim().slice(0, 60);
+  if (istek && yasakMi(istek)) throw new Error('Bu kelime telifli görünüyor, başka bir şey yaz');
+  const [eski, setler, r] = await Promise.all([konularOku(), setleriOku(40), satirOku('uret_pazar')]);
+  const verilen: string[] = r?.result?.verilen || [];
+  const sayac: Record<string, number> = { ...(r?.result?.sayac || {}) };
+  const yuvalar = istek ? yuvaTek(istek) : yuvaSec(new Date(), sayac);
   const yapilan = Array.from(
-    new Set([...setler.map((s) => s.result?.ad), ...eski.konular.map((k) => k.ad), ...pazar.verilen].filter(Boolean))
+    new Set([...setler.map((s) => s.result?.ad), ...eski.konular.map((k) => k.ad), ...verilen].filter(Boolean))
   ).slice(0, 120);
 
   const soru =
-    'Today is ' + new Date().toISOString().slice(0, 10) + '. You choose clipart set themes for the Etsy shop SuzyFlowArt.\n' +
-    'Market research notes from ' + pazar.tarih.slice(0, 10) + ':\n- ' + pazar.notlar.join('\n- ') + '\n' +
-    'Choose the 7 strongest themes from these notes; you may give a proven subject a fresh angle. Seasonal themes must be listed 4 to 10 weeks before the date; skip seasons that are too late.\n' +
+    'You write clipart set themes for the Etsy shop SuzyFlowArt. The subjects below are already chosen from search data. Your job: one fresh, specific, funny angle for each slot.\n' +
+    'SLOTS:\n' + yuvalar.map((y, i) => (i + 1) + '. ' + y.en + '. ' + y.not).join('\n') + '\n' +
+    (istek ? 'All slots share the subject: make the angles clearly different from each other.\n' : '') +
     'Shop look: funny, colorful, quirky animals and characters with huge glossy surprised eyes, scratchy ink plus vivid watercolor, white background. Every theme must work in that look.\n' +
-    'HARD RULES: no trademarks, no film, TV, game, toy, sport, music or brand characters, no celebrities, nothing recognisable as someone else\'s character. Never copy one seller\'s design; take only the subject. At most 2 themes with the same animal. No religious, political or adult themes.\n' +
+    'HARD RULES: keep the subject of the slot. No trademarks, no film, TV, game, toy, sport, music or brand characters, no celebrities, nothing recognisable as someone else\'s character. No religious, political or adult themes. No theme that depends on written words or numbers in the picture.\n' +
     'Do not repeat these: ' + (yapilan.join('; ') || 'none') + '.\n' +
-    'For each theme:\n' +
-    '- ad: short Turkish name\n- satir1, satir2: English cover title in two lines, each max 13 letters\n' +
+    'For each slot:\n' +
+    '- yuva: the slot number\n' +
+    '- ad: short Turkish name\n- satir1, satir2: English cover title in two lines, each max 13 letters, the subject word must be in it\n' +
     '- tarif: English, 1-2 sentences, what the 30 pictures show\n' +
-    '- neden: Turkish, one short sentence with the concrete evidence from the notes, honest if it is weak\n' +
-    '- tarz: "suluboya" or "murekkep" (pure black ink on white, no color)\n' +
-    '- tekKarakter: true if ONE recurring character appears in all scenes, false if every picture has a different animal or person\n' +
-    'Final answer: JSON only, {"konular":[{...7 items}]}';
+    '- kelime: the main English noun a buyer types into Etsy search for this set, singular, max 2 words\n' +
+    '- tarz: "suluboya" or "murekkep" (pure black ink on white, no color); at most one "murekkep" in the whole list\n' +
+    '- tekKarakter: true if ONE recurring character appears in all scenes, false if every picture has a different animal\n' +
+    'Answer: JSON only, {"konular":[{...' + yuvalar.length + ' items}]}';
 
-  const j = await claudeJson(soru, {
-    maxTokens: 3500,
-    anahtar: 'konular',
-    is: 'Konu arama',
-  });
+  const j = await claudeJson(soru, { maxTokens: 3500, anahtar: 'konular', is: 'Konu bulma' });
   const damga = Date.now().toString(36);
-  const konular: Konu[] = (Array.isArray(j.konular) ? j.konular : [])
-    .filter((k: any) => k && k.ad && k.tarif && !yasakMi(k.ad, k.satir1 || '', k.satir2 || '', k.tarif))
-    .slice(0, 7)
-    .map((k: any, i: number) => ({
-      id: damga + '_' + i,
+  const dolu = new Set<number>();
+  const konular: Konu[] = [];
+  (Array.isArray(j.konular) ? j.konular : []).forEach((k: any, i: number) => {
+    const n = Number.isInteger(k?.yuva) ? k.yuva - 1 : i, y = yuvalar[n];
+    if (!y || dolu.has(n) || !k.ad || !k.tarif || yasakMi(k.ad, k.satir1 || '', k.satir2 || '', k.tarif)) return;
+    dolu.add(n);
+    if (y.id) sayac[y.id] = (sayac[y.id] || 0) + 1;
+    const kelime = y.kelime || (/^[a-z][a-z ]{1,17}$/i.test(String(k.kelime || '').trim()) ? String(k.kelime).trim().toLowerCase() : '');
+    konular.push({
+      id: damga + '_' + n,
       ad: String(k.ad).slice(0, 80),
       satir1: String(k.satir1 || '').slice(0, 18),
       satir2: String(k.satir2 || '').slice(0, 18),
       tarif: String(k.tarif).slice(0, 600),
-      neden: String(k.neden || '').slice(0, 300),
+      neden: y.neden,
       tarz: k.tarz === 'murekkep' ? 'murekkep' : 'suluboya',
       model: 'zimage',
       tek: k.tekKarakter === true,
       durum: 'bekliyor',
-    }));
+      ...(kelime ? { kelime } : {}),
+      ...(y.cins ? { cins: y.cins } : {}),
+    });
+  });
   if (konular.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
-  // Onaylanmis ama henuz cizilmemis konular kaybolmasin
-  const kalan = eski.konular.filter((k) => k.durum === 'onayli');
-  await konularYaz({ tarih: simdi(), konular: [...kalan, ...konular] });
-  await satirYaz('uret_pazar', 'done', { ...pazar, verilen: [...konular.map((k) => k.ad), ...pazar.verilen].slice(0, 80) });
+  // Onaylanmis ama henuz cizilmemis konular kaybolmasin; tek kelimeyle aramada bekleyenler de kalir
+  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || (istek && k.durum === 'bekliyor'));
+  await konularYaz({ tarih: simdi(), konular: istek ? [...konular, ...kalan] : [...kalan, ...konular] });
+  await satirYaz('uret_pazar', 'done', { verilen: [...konular.map((k) => k.ad), ...verilen].slice(0, 80), sayac });
   return konular;
 }
 
@@ -801,6 +785,8 @@ export async function setDosyalari(setId: string) {
     tarif: String(s.result.konu.tarif || s.result.ad),
     satir1: String(s.result.konu.satir1 || ''),
     satir2: String(s.result.konu.satir2 || ''),
+    kelime: String(s.result.konu.kelime || ''),
+    cins: String(s.result.konu.cins || ''),
     png: satista.length > 0 && satista.every((x) => x.result.pngId),
     resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no), mimeType: 'image/jpeg' })),
   };

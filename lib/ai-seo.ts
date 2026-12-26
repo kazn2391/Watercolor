@@ -1,5 +1,6 @@
 import { claudeHarcama } from './harcama';
 import { claudeHatasi } from './claude-json';
+import { RUHLAR, basliktanKonu, bayramKelime, etiketKur } from './etiket';
 
 interface SeoInput {
   imageDescriptions: string[];
@@ -11,6 +12,8 @@ interface SeoInput {
   folderNumber?: string;
   productType?: 'auto' | 'line_art';
   hareketAdet?: number; // hareketli olan tasarim sayisi, yoksa 0
+  kelime?: string; // konu bulmadan gelen ana arama kelimesi (dog)
+  cins?: string; // dar kelime (dachshund)
 }
 
 export interface SeoOutput {
@@ -104,7 +107,9 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
 
     '=== OUTPUT FORMAT ===',
     'Output ONLY valid JSON, no markdown, no preamble.',
-    'Schema: {"title":"string","tags":["13 strings"],"description":"string","altBase":"string","primaryColor":"string","secondaryColor":"string","artSubject":"string","occasion":"string","holiday":"string"}.',
+    isLineArt
+      ? 'Schema: {"title":"string","tags":["13 strings"],"description":"string","altBase":"string","primaryColor":"string","secondaryColor":"string","artSubject":"string","occasion":"string","holiday":"string"}.'
+      : 'Schema: {"title":"string","subject":"string","kind":"string","mood":"string","tags":["8 strings"],"description":"string","altBase":"string","primaryColor":"string","secondaryColor":"string","artSubject":"string","occasion":"string","holiday":"string"}.',
 
     '=== BANNED CLAIMS (COMPLIANCE - READ FIRST, NEVER BREAK) ===',
     'These designs are AI-assisted. The listing carries a mandatory AI disclosure. Any claim of manual creation contradicts that disclosure and violates Etsy policy.',
@@ -122,23 +127,20 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     isLineArt ? '1. TATTOO ARTIST - types "{subject} fine line tattoo" or "{subject} tattoo flash" - wants ready-to-tattoo designs' : '1. CRAFTER MOM - types "{subject} clipart" or "cute {subject} clipart" - wants scrapbook, junk journal, planner',
     isLineArt ? '2. JUNK JOURNALER - types "{subject} line art junk journal" or "ink illustration ephemera" - wants printable art' : '2. POD/PRINT SELLER - types "{subject} png" or "{subject} sublimation png" - wants t-shirt, mug, tumbler, sticker. THIS PERSONA SEARCHES BY FORMAT: "{theme} png" is one of the highest volume query patterns on Etsy.',
     isLineArt ? '3. PLANNER/STICKER MAKER - types "{subject} line art sticker" or "minimalist {subject}" - wants planner content' : '3. HOBBY ARTIST - types "{subject} illustration digital download" - wants wall art, card making',
-    isLineArt ? '4. NICHE BROWSER - types "minimalist clipart" or "line art clipart" (no subject) - browsing by style' : '4. STYLE BROWSER - types "{vibe} clipart" e.g. "cottagecore clipart", "quirky clipart", "retro clipart" - browsing by aesthetic, no subject in mind',
+    isLineArt ? '4. NICHE BROWSER - types "minimalist clipart" or "line art clipart" (no subject) - browsing by style' : '4. STYLE BROWSER - types "{vibe} clipart" e.g. "funny clipart", "cute clipart", "vintage clipart" - browsing by aesthetic, no subject in mind',
 
     '=== DIGITAL INTENT PRIORITY (NEW - Etsy October 2026 search update) ===',
     'Etsy now manages the prominence of physical versus digital items based on buyer intent signals.',
     'That means: on a broad or ambiguous query, a digital listing can be pushed behind physical items unless the listing itself signals clearly that it is a digital product.',
     'CONSEQUENCE FOR YOUR OUTPUT: digital-intent keywords are NO LONGER optional filler. They are structural.',
     'Every listing must carry explicit digital-product signals in BOTH the tags and the first paragraph of the description.',
-    'Do not spend tag slots on a second decorative style word when a digital-intent tag is missing. Intent beats aesthetic.',
+    'Words like clipart, png and transparent png are those signals.',
 
     '=== CRITICAL TAG RULES (most important section) ===',
     'NEVER use "{subject} jpg" or "jpg clipart" or anything with "jpg" - buyers NEVER search this way.',
-    'DO use the format word "png" ONLY if pngBoost is true (transparent PNG actually exists).',
-    'For non-PNG listings, replace format tags with "printable" and digital-download tags.',
-    'Use "clip art" (with space) in EXACTLY 1 tag - this is a different Etsy keyword than "clipart" and has lower competition.',
-    isLineArt
-      ? 'ALWAYS include "line art clipart" as primary tag (this is the core search term for this product).'
-      : 'Cross-niche style tag must GENUINELY match the designs. Do not force "fantasy clipart" onto a birthday or kitchen set - pick the style tag that actually fits.',
+    isLineArt ? 'Use "clip art" (with space) in EXACTLY 1 tag - this is a different Etsy keyword than "clipart" and has lower competition.' : '',
+    isLineArt ? 'DO use the format word "png" ONLY if transparent PNG files exist. Otherwise use "printable" and digital-download tags.' : '',
+    isLineArt ? 'ALWAYS include "line art clipart" as primary tag (this is the core search term for this product).' : '',
 
     '=== TITLE FORMULA (HARD LIMIT: max 13 words, max 130 chars) ===',
     'CRITICAL WORD COUNT RULE: Title must have AT MOST 13 words. Count carefully. 14+ words = REJECTED.',
@@ -157,26 +159,26 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     'Slot 2 (3-5 words): | {Style words} {Subject Variation}',
     isLineArt
       ? '  - This is where "Line Art" / "Ink" and the vibe word live.\n  - Example: "Fine Line Ink Tattoo Flash"'
-      : '  - This is where "Watercolor" and the vibe word live.\n  - Example: "Watercolor Cottagecore Kitten Bundle"',
+      : '  - This is where the vibe word and "Watercolor" live, plus a second word buyers use for the subject.\n  - Example: "Funny Watercolor Kitten Bundle"',
     '',
     'Slot 3 (2-4 words): | {Use-case or audience}',
     isLineArt
       ? '  - Example: "Junk Journal Planner"'
-      : '  - Example: "Scrapbook Junk Journal"',
+      : '  - Use "Commercial Use" here: Etsy itself suggests it after almost every clipart search.\n  - Example: "Commercial Use"',
     '',
     'EXAMPLES of CORRECT (13 words or less):',
     isLineArt
       ? '- "30 Cat Clipart PNG | Fine Line Ink Tattoo Flash | Junk Journal Planner" = 12 words\n- "20 Botanical Clipart PNG | Minimalist Line Art Ink Set | Sticker Sheets" = 12 words'
-      : '- "30 Cat Clipart PNG | Watercolor Quirky Kitten Bundle | Scrapbook Junk Journal" = 12 words\n- "25 Highland Cow Clipart PNG | Watercolor Folk Art Farmhouse | Craft Supply" = 12 words\n- "40 Mushroom Clipart PNG | Watercolor Cottagecore Forest Set | Junk Journal" = 11 words',
+      : '- "30 Cat Clipart PNG | Funny Watercolor Kitten Bundle | Commercial Use" = 10 words\n- "30 Dachshund Dog Clipart PNG | Funny Watercolor Wiener Dog Bundle | Commercial Use" = 12 words\n- "40 Mushroom Clipart PNG | Cottagecore Watercolor Forest Bundle | Commercial Use" = 10 words',
     '',
     'EXAMPLES of WRONG:',
-    '- "30 Whimsical Cat Clipart PNG | Watercolor Abstract Kitten | Scrapbook Crafts" - vibe word is in Slot 1, must move to Slot 2',
+    '- "30 Funny Cat Clipart PNG | Watercolor Abstract Kitten | Scrapbook Crafts" - vibe word is in Slot 1, must move to Slot 2',
     '- "20 Cat Clipart PNG | Cute Watercolor Kitten Design | Fantasy Cat Art | Scrapbook Junk Journal" = 16 words, too long',
     '- "30 Hand Painted Cat Clipart PNG | Watercolor Kitten | Scrapbook" - BANNED CLAIM, never use hand painted',
     '',
     '🎂 SPECIAL THEME OVERRIDES (these change Slot 1):',
     '- BIRTHDAY designs (cake, candles, party, balloons): Slot 1 MUST contain "Happy Birthday Clipart" exact phrase. Example: "100 Happy Birthday Clipart PNG | Watercolor Cake Candles Bundle | Card Making"',
-    '- CHRISTMAS designs: Slot 1 = "{number} Christmas {Subject} Clipart {Format}". Example: "30 Christmas Cat Clipart PNG | Watercolor Whimsical Santa Kitten | Holiday Cards"',
+    '- CHRISTMAS designs: Slot 1 = "{number} Christmas {Subject} Clipart {Format}". Example: "30 Christmas Cat Clipart PNG | Funny Watercolor Santa Kitten Bundle | Commercial Use"',
     '- HALLOWEEN: Slot 1 = "{number} Halloween {Subject} Clipart {Format}". Example: "25 Halloween Cat Clipart PNG | Watercolor Spooky Witch Kitten | Party Decor"',
     '- EASTER / WEDDING / VALENTINE / THANKSGIVING: same pattern, holiday word goes in Slot 1 before the subject.',
     '- Seasonal listings are searched as "{holiday} {subject} clipart" and "{holiday} png" - the holiday word MUST be early.',
@@ -187,17 +189,16 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     isLineArt
       ? '- "Line Art" or "Ink" or "Line" MUST appear in Slot 2'
       : '- "Watercolor" MUST appear in Slot 2 (NOT Slot 1)',
-    '- A vibe modifier MUST appear in Slot 2 (see VIBE SELECTION section - do NOT default to Whimsical)',
+    '- A vibe modifier MUST appear in Slot 2 (see VIBE SELECTION section)',
     '- Format ("' + formatToken + '") MUST appear in Slot 1',
     '- HARD LIMIT: 13 words max, 130 chars max',
     '- NO emojis, NO ALL-CAPS, NO weird symbols',
     '- Only A-Z, 0-9, spaces, pipes (|), apostrophes',
 
     isLineArt ? '' : '=== VIBE SELECTION (CRITICAL - READ CAREFULLY) ===',
-    isLineArt ? '' : 'STOP DEFAULTING TO "WHIMSICAL". Whimsical is ONE option among many, not a fallback.',
-    isLineArt ? '' : 'Over-using one vibe word makes the shop look repetitive and wastes cross-niche search traffic.',
-    isLineArt ? '' : 'LOOK at the design descriptions and pick the vibe that a buyer would actually type. Decision guide:',
-    isLineArt ? '' : '- QUIRKY: animals dressed as humans, animals doing human activities (cooking, reading, riding bikes), odd proportions, comic expressions, unexpected pairings, humorous scenes. THIS IS VERY COMMON - use it confidently.',
+    isLineArt ? '' : 'Pick the word buyers really type. Measured monthly searches: "cute clipart" 12,100, "funny clipart" 8,100, "whimsical clipart" 590, "quirky clipart" 70.',
+    isLineArt ? '' : 'So NEVER use "quirky" as the vibe word, and avoid "whimsical". LOOK at the designs and decide:',
+    isLineArt ? '' : '- FUNNY: comic expressions, big surprised eyes, animals acting like people, silly scenes. THIS IS THE SHOP STYLE - the right choice for most sets.',
     isLineArt ? '' : '- COTTAGECORE: mushrooms, cottages, wildflowers, rural nostalgia, jam jars, gardening, muted sage and cream palette, forest creatures',
     isLineArt ? '' : '- BOHO: earthy neutral tones, terracotta, pampas grass, arches, desert, macrame, muted browns and rust',
     isLineArt ? '' : '- CUTE: simple rounded shapes, big eyes, baby animals, pastel, nothing complex or odd',
@@ -211,57 +212,45 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     isLineArt ? '' : '- WILDFLOWER: meadow flowers dominate the composition, botanical heavy',
     isLineArt ? '' : '- GOTHIC: dark moody palette, ravens, skulls, black lace, victorian mourning',
     isLineArt ? '' : '- FASHION: stylish dressed figures, outfits, accessories, chic women',
-    isLineArt ? '' : '- WHIMSICAL: gentle storybook charm, soft illustrated fairytale feel. USE ONLY when no other vibe above fits better.',
     isLineArt ? '' : 'Before choosing, ask: "would a buyer searching this vibe word actually expect to see these designs?" If not, pick another.',
-    isLineArt ? '' : 'If designs show anthropomorphic animals with clothing or human activities, QUIRKY is almost always the better choice than Whimsical.',
 
+    ...(isLineArt ? [
     '=== TAG FORMULA (exactly 13 tags, 20 chars max, NO duplicates, NO "jpg") ===',
-
     'TIER 1 (positions 1-3): PRIMARY ANCHORS - highest volume direct search',
-    isLineArt
-      ? '  Position 1: "{subject} clipart" - example: "cat clipart"\n  Position 2: "line art {subject}" - example: "line art cat"\n  Position 3: "{subject} line art" - example: "cat line art"'
-      : pngBoost
-      ? '  Position 1: "{subject} clipart" - example: "cat clipart"\n  Position 2: "{subject} png" - example: "cat png" (FORMAT SEARCH - very high volume AND a digital intent signal)\n  Position 3: "watercolor {subject}" - example: "watercolor cat"'
-      : '  Position 1: "{subject} clipart" - example: "cat clipart"\n  Position 2: "watercolor {subject}" - example: "watercolor cat"\n  Position 3: "{subject} printable" or "printable {subject}"',
-
+    '  Position 1: "{subject} clipart" - example: "cat clipart"\n  Position 2: "line art {subject}" - example: "line art cat"\n  Position 3: "{subject} line art" - example: "cat line art"',
     'TIER 2 (positions 4-6): LONG-TAIL NICHE - lower competition',
     '  Position 4: "{subject} clip art" (WITH SPACE - secret weapon, low competition)',
-    isLineArt
-      ? '  Position 5: "{vibe} {subject}" - example: "minimalist cat"\n  Position 6: "{subject} tattoo" or "{subject} planner"'
-      : '  Position 5: "{vibe} {subject}" - example: "quirky cat" or "cottagecore cat"\n  Position 6: "{subject} bundle" or "{subject} {use-case}" - example: "cat scrapbook"',
-
+    '  Position 5: "{vibe} {subject}" - example: "minimalist cat"\n  Position 6: "{subject} tattoo" or "{subject} planner"',
     'TIER 3 (positions 7-9): STYLE BROWSER + SEASONAL + DIGITAL INTENT',
-    isLineArt
-      ? '  Position 7: "line art clipart" - ALWAYS a tag\n  Position 8: "ink illustration" - ALWAYS a tag\n  Position 9: SEASONAL if the set is holiday themed ("christmas clipart"), OTHERWISE "digital download". Do NOT burn this slot on a second style word.'
-      : '  Position 7: "{vibe} clipart" - example: "quirky clipart", "cottagecore clipart", "retro clipart". MUST match the vibe you chose in the title.\n  Position 8: "watercolor clipart" - ALWAYS a tag (top buyer search in this category)\n  Position 9: SEASONAL if the set is holiday themed (use "{holiday} clipart" or "{holiday} png", e.g. "christmas png", "halloween clipart"). If NOT seasonal, use "digital download". The old rule was a second cross-niche style tag - that slot now goes to digital intent instead.',
-
+    '  Position 7: "line art clipart" - ALWAYS a tag\n  Position 8: "ink illustration" - ALWAYS a tag\n  Position 9: SEASONAL if the set is holiday themed ("christmas clipart"), OTHERWISE "digital download". Do NOT burn this slot on a second style word.',
     'TIER 4 (positions 10-13): INTENT / USE-CASE / AUDIENCE',
-    isLineArt
-      ? '  Position 10: "junk journal"\n  Position 11: "tattoo design" OR "fineline tattoo"\n  Position 12: "printable wall art" - digital intent, ALWAYS a tag\n  Position 13: AUDIENCE or remaining intent tag - "planner stickers", "sticker sheet", "instant download"'
-      : '  Position 10: "junk journal" - high-volume buyer use-case\n  Position 11: ' + (pngBoost ? '"sublimation design" - ALWAYS a tag in PNG mode, this is the POD seller money keyword' : '"printable art" - ALWAYS a tag, crafter targeted') + '\n  Position 12: AUDIENCE tag - "{subject} lover gift", "cat mom gift", "nursery decor", "kitchen decor" - pick what genuinely fits\n  Position 13: ' + (pngBoost ? '"transparent png" - ALWAYS a tag in PNG mode. The old rule was a free unique long-tail - that slot now goes to digital intent instead.' : '"instant download" or "digital download" - whichever is not already used.'),
-
+    '  Position 10: "junk journal"\n  Position 11: "tattoo design" OR "fineline tattoo"\n  Position 12: "printable wall art" - digital intent, ALWAYS a tag\n  Position 13: AUDIENCE or remaining intent tag - "planner stickers", "sticker sheet", "instant download"',
     'MANDATORY TAGS - these must ALL be present in the final 13, no exceptions:',
-    isLineArt
-      ? '  "line art clipart", "ink illustration", "digital download", "printable wall art"'
-      : pngBoost
-      ? '  "watercolor clipart", "transparent png", "sublimation design", "digital download"'
-      : '  "watercolor clipart", "digital download", "printable art"',
+    '  "line art clipart", "ink illustration", "digital download", "printable wall art"',
     'If you run out of room, drop the audience tag or the unique long-tail. NEVER drop a mandatory tag.',
-
     'ABSOLUTE TAG RULES:',
     '- "clipart" appears in 4-5 tags (do not over-repeat)',
     '- "clip art" (with space) in EXACTLY 1 tag',
-    isLineArt
-      ? '- "line art" in 3-4 tags\n- "line art clipart" is ALWAYS a tag\n- "ink illustration" is ALWAYS a tag\n- "tattoo" or "fineline tattoo" in 1-2 tags\n- NEVER use "watercolor" in any tag (this is line art)'
-      : '- "watercolor" in 2-3 tags\n- "watercolor clipart" is ALWAYS a tag\n- The vibe word you chose for the title MUST appear in 2 tags',
-    pngBoost
-      ? '- "png" in EXACTLY 3 tags - for example "cat png", "transparent png", and either "{holiday} png" (seasonal) or "{subject} clipart png" style variation. Format search is high volume AND signals digital intent.'
-      : '- ZERO "png" tags - replace with "printable", "digital download", "printable art", "instant download"',
-    '- At least 3 of the 13 tags must be explicit digital-product signals (png / digital download / instant download / printable / sublimation design)',
+    '- "line art" in 3-4 tags\n- "line art clipart" is ALWAYS a tag\n- "ink illustration" is ALWAYS a tag\n- "tattoo" or "fineline tattoo" in 1-2 tags\n- NEVER use "watercolor" in any tag (this is line art)',
+    pngBoost ? '- "png" in EXACTLY 3 tags - for example "cat png", "transparent png"' : '- ZERO "png" tags - replace with "printable", "digital download", "printable art", "instant download"',
     '- If the set is SEASONAL, at least 2 tags must carry the holiday word - seasonal search spikes hard and early',
+    '- At least 3 of the 13 tags must be explicit digital-product signals (png / digital download / instant download / printable / sublimation design)',
     '- NEVER duplicate keywords across tags',
     '- NO tag exactly matches a phrase in the title',
     '- Every tag must be something a real buyer would type into Etsy search. If you would not type it, do not use it.',
+    ] : [
+    '=== SUBJECT, KIND, MOOD (the system builds the main tags from these) ===',
+    'subject: the ONE broad noun buyers search for, singular, 1-2 words: "dog", "cat", "frog", "highland cow", "easter bunny". For a mix of many animals: "animal". Never an adjective.',
+    'kind: the narrower word buyers type if the whole set is one breed or species: "dachshund", "corgi", "black cat". Otherwise "".',
+    'mood: EXACTLY ONE of: ' + RUHLAR.join(', ') + '. The same vibe word as in the title.',
+    '=== TAGS (8 extra phrases, each 2-3 words, max 20 characters INCLUDING spaces) ===',
+    'The system already adds these by itself, do NOT write them: "{subject} clipart", "{subject} png", "watercolor {subject}", "{mood} {subject}", "{subject} clipart bundle", "{subject} clip art", "{kind} clipart", "{mood} clipart", "transparent png", "junk journal", holiday tags.',
+    'Your 8 phrases describe what is SPECIAL in this set, best first:',
+    '- another name buyers use for the subject: "puppy clipart", "wiener dog", "kitten png"',
+    '- what they do or hold, as a search: "coffee clipart", "reading clipart", "bath clipart", "garden clipart"',
+    '- who it is for or what it becomes: "dog mom png", "vet clipart", "pet clipart", "farm nursery"',
+    'Each phrase must be something a real buyer types when looking for clipart. No two phrases with the same words. No "quirky", "whimsical", "digital download", "sublimation design", "watercolor clipart", "clipart bundle": many sellers use them, almost nobody searches them. No brand names.',
+    ]),
 
     '=== DESCRIPTION FORMULA (powerful SEO copy) ===',
 
@@ -310,7 +299,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     'DESCRIPTION SEO RULES:',
     isLineArt
       ? '- Use "line art" 3-4 times naturally throughout\n- Use the vibe word (minimalist/sketchy/fine line/etc) 3-4 times\n- Use "ink illustration" 2-3 times\n- NEVER use "watercolor" (wrong product)'
-      : '- Use "clipart" 3-4 times naturally throughout\n- Use the vibe word you chose 3-4 times (whatever it is - quirky, cottagecore, boho, etc)\n- Use "watercolor" 2-3 times',
+      : '- Use "clipart" 3-4 times naturally throughout\n- Use the vibe word you chose 3-4 times (funny, cute, cottagecore, etc)\n- Use "watercolor" 2-3 times',
     '- Use "digital download" or "instant download" at least once in your text',
     '- ' + formatRule,
     '- NEVER use "jpg" as a search keyword in description (only mention it once as a file format)',
@@ -318,7 +307,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     '=== OTHER FIELDS ===',
     isLineArt
       ? 'altBase: 6-10 word SEO phrase. Include subject + "line art" + "clipart" + vibe. Example: "quirky cat line art clipart ink illustration"'
-      : 'altBase: 6-10 word SEO phrase. Include subject + "clipart" + colors + vibe. Example: "quirky watercolor cat clipart pastel cottagecore"',
+      : 'altBase: 6-10 word SEO phrase. Include subject + "clipart" + colors + vibe. Example: "funny watercolor cat clipart bright pink green"',
     'primaryColor: dominant color, EXACTLY ONE from: ' + colorList + '.',
     isLineArt
       ? 'For line art on white background, primaryColor is almost always "Black", secondaryColor "White".'
@@ -340,8 +329,9 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     '1. Identify the MAIN SUBJECT (one word: cat, flower, girl, dragon, mushroom, cow, etc.)',
     isLineArt
       ? '2. Identify the VIBE/STYLE (one word: minimalist, sketchy, fine line, bold line, boho, mystical, delicate, whimsical, gothic, folk)'
-      : '2. Choose the VIBE using the VIBE SELECTION decision guide. Do NOT default to whimsical. Look at what the designs actually show and pick the word a buyer would type. Anthropomorphic animals in clothing or doing human activities = QUIRKY.',
-    '3. Check if this is SEASONAL (christmas, halloween, easter, valentine, thanksgiving, birthday, wedding). If yes, the theme word goes in Slot 1 of the title and into 2 tags.',
+      : '2. Choose the VIBE (= mood) using the VIBE SELECTION decision guide. Animals with comic faces or doing human activities = FUNNY.',
+    !isLineArt && input.kelime ? 'MAIN SEARCH WORD chosen from search data: "' + input.kelime + '". Use it as "subject" and in title Slot 1.' + (input.cins ? ' The set shows one kind: "' + input.cins + '". Use it as "kind"; Slot 1 names both when they differ, for example "30 Dachshund Dog Clipart".' : '') : '',
+    '3. Check if this is SEASONAL (christmas, halloween, easter, valentine, thanksgiving, birthday, wedding). If yes, the theme word goes in Slot 1 of the title.',
     '4. Hit ALL 4 buyer personas with different keyword angles',
     '5. Follow ALL the title and tag rules with ZERO compromise',
     '6. Make this listing UNSTOPPABLE - bestseller-tier SEO',
@@ -357,19 +347,11 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     '- TITLE: MUST start with a NUMBER (item count)',
     '- SEASONAL: holiday word goes into Slot 1 right before the subject',
     '- BIRTHDAY designs: Slot 1 MUST contain "Happy Birthday Clipart" exact phrase',
-    isLineArt ? '' : '- VIBE: whimsical is NOT the default. Quirky, cottagecore, boho, retro, vintage, folk art, fantasy, cute are all equally valid. Pick what genuinely matches.',
     '- NO "jpg" anywhere in tags (buyers dont search this way)',
-    '- "clip art" (with space) in exactly 1 tag (secret weapon)',
-    '- MANDATORY TAGS: ' + (isLineArt
-      ? '"line art clipart", "ink illustration", "digital download", "printable wall art"'
-      : pngBoost
-      ? '"watercolor clipart", "transparent png", "sublimation design", "digital download"'
-      : '"watercolor clipart", "digital download", "printable art"'),
-    '- At least 3 tags must be explicit digital-product signals. Etsy now ranks digital items by buyer intent - this is not optional.',
-    pngBoost && !isLineArt ? '- "{subject} png" MUST be a tag - format search is one of the highest volume patterns' : '',
-    isLineArt
-      ? '- NEVER use "watercolor" anywhere'
-      : '- "watercolor clipart" MUST be a tag',
+    isLineArt ? '- "clip art" (with space) in exactly 1 tag (secret weapon)' : '',
+    isLineArt ? '- MANDATORY TAGS: "line art clipart", "ink illustration", "digital download", "printable wall art"' : '- TAGS: 8 phrases special to THIS set, max 20 characters each. The system adds the main ones.',
+    isLineArt ? '- At least 3 tags must be explicit digital-product signals. Etsy now ranks digital items by buyer intent - this is not optional.' : '',
+    isLineArt ? '- NEVER use "watercolor" anywhere' : '',
     '- Every tag must be a phrase a real buyer would type. No filler.',
     '- End description after CTA - do NOT add AI disclosure (system adds it)',
     '',
@@ -405,7 +387,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   }
   text = text.replace(/```json/g, '').replace(/```/g, '').trim();
 
-  let parsed: SeoOutput;
+  let parsed: SeoOutput & { subject?: string; kind?: string; mood?: string };
   try {
     parsed = JSON.parse(text);
   } catch (e) {
@@ -455,57 +437,57 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
 
   if (!Array.isArray(parsed.tags)) parsed.tags = [];
 
-  const blockedTagPatterns = [
-    /\bjpg\b/i,
-    /\bjpeg\b/i,
-    /hand[\s-]?painted/i,
-    /handmade/i,
-    /hand[\s-]?made/i,
-  ];
+  if (!isLineArt) {
+    // Iskelet koddan, olculmus aramalara gore: lib/etiket.ts
+    parsed.tags = etiketKur({
+      ai: parsed.tags, konu: input.kelime || parsed.subject || basliktanKonu(parsed.title), cins: input.cins || parsed.kind,
+      ruh: parsed.mood, bayram: bayramKelime(parsed.holiday, parsed.occasion), png: pngBoost,
+    });
+  } else {
+    const blockedTagPatterns = [
+      /\bjpg\b/i,
+      /\bjpeg\b/i,
+      /hand[\s-]?painted/i,
+      /handmade/i,
+      /hand[\s-]?made/i,
+    ];
 
-  const lineArtBlockedPatterns = isLineArt ? [/\bwatercolor\b/i] : [];
+    const lineArtBlockedPatterns = [/\bwatercolor\b/i];
 
-  const cleanTags: string[] = [];
-  for (const t of parsed.tags) {
-    const tag = String(t).trim().toLowerCase();
-    if (tag.length === 0 || tag.length > 20) continue;
-    if (blockedTagPatterns.some((p) => p.test(tag))) continue;
-    if (lineArtBlockedPatterns.some((p) => p.test(tag))) continue;
-    if (cleanTags.indexOf(tag) !== -1) continue;
-    cleanTags.push(tag);
-  }
-
-  // ZORUNLU TAGLAR - dijital niyet agirlikli (Etsy Ekim 2026 arama guncellemesi)
-  // Etsy artik dijital/fizik urun onceligini alici niyetine gore ayarliyor.
-  // Bu yuzden dijital sinyal tagi artik doldurma degil, yapisal zorunluluk.
-  const requiredTags = isLineArt
-    ? ['line art clipart', 'ink illustration', 'digital download', 'printable wall art']
-    : pngBoost
-    ? ['watercolor clipart', 'transparent png', 'sublimation design', 'digital download']
-    : ['watercolor clipart', 'digital download', 'printable art'];
-
-  // Eksik zorunlulari bul, onlara yer acmak icin Claude'un en zayif (son) taglarini kirp
-  const missingRequired = requiredTags.filter((r) => cleanTags.indexOf(r) === -1);
-  const keepCount = Math.max(0, 13 - missingRequired.length);
-  const finalTags = cleanTags.slice(0, keepCount);
-  for (const r of missingRequired) {
-    if (finalTags.indexOf(r) === -1 && finalTags.length < 13) {
-      finalTags.push(r);
+    const cleanTags: string[] = [];
+    for (const t of parsed.tags) {
+      const tag = String(t).trim().toLowerCase();
+      if (tag.length === 0 || tag.length > 20) continue;
+      if (blockedTagPatterns.some((p) => p.test(tag))) continue;
+      if (lineArtBlockedPatterns.some((p) => p.test(tag))) continue;
+      if (cleanTags.indexOf(tag) !== -1) continue;
+      cleanTags.push(tag);
     }
-  }
 
-  const fillers = isLineArt
-    ? ['line art', 'minimalist clipart', 'tattoo design', 'junk journal', 'fineline tattoo', 'instant download', 'sticker sheet', 'card making']
-    : pngBoost
-    ? ['clipart', 'instant download', 'junk journal', 'printable png', 'craft supply', 'scrapbook supplies', 'card making', 'clip art']
-    : ['clipart', 'instant download', 'junk journal', 'printable art', 'scrapbook supplies', 'card making', 'craft supply', 'clip art'];
+    // ZORUNLU TAGLAR - dijital niyet agirlikli (Etsy Ekim 2026 arama guncellemesi)
+    // Etsy artik dijital/fizik urun onceligini alici niyetine gore ayarliyor.
+    // Bu yuzden dijital sinyal tagi artik doldurma degil, yapisal zorunluluk.
+    const requiredTags = ['line art clipart', 'ink illustration', 'digital download', 'printable wall art'];
 
-  let fi = 0;
-  while (finalTags.length < 13 && fi < fillers.length) {
-    if (finalTags.indexOf(fillers[fi]) === -1) finalTags.push(fillers[fi]);
-    fi++;
+    // Eksik zorunlulari bul, onlara yer acmak icin Claude'un en zayif (son) taglarini kirp
+    const missingRequired = requiredTags.filter((r) => cleanTags.indexOf(r) === -1);
+    const keepCount = Math.max(0, 13 - missingRequired.length);
+    const finalTags = cleanTags.slice(0, keepCount);
+    for (const r of missingRequired) {
+      if (finalTags.indexOf(r) === -1 && finalTags.length < 13) {
+        finalTags.push(r);
+      }
+    }
+
+    const fillers = ['line art', 'minimalist clipart', 'tattoo design', 'junk journal', 'fineline tattoo', 'instant download', 'sticker sheet', 'card making'];
+
+    let fi = 0;
+    while (finalTags.length < 13 && fi < fillers.length) {
+      if (finalTags.indexOf(fillers[fi]) === -1) finalTags.push(fillers[fi]);
+      fi++;
+    }
+    parsed.tags = finalTags.slice(0, 13);
   }
-  parsed.tags = finalTags.slice(0, 13);
 
   if (typeof parsed.description !== 'string') parsed.description = '';
 
@@ -536,5 +518,6 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   if (typeof parsed.occasion !== 'string') parsed.occasion = 'none';
   if (typeof parsed.holiday !== 'string') parsed.holiday = 'none';
 
-  return parsed;
+  const { subject: _s, kind: _k, mood: _m, ...sonuc } = parsed;
+  return sonuc;
 }

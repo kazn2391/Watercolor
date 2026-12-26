@@ -86,7 +86,7 @@ export async function POST(req: Request) {
   try {
     switch (g.is) {
       case 'konu_sec':
-        return NextResponse.json({ konular: await konuSec() });
+        return NextResponse.json({ konular: await konuSec(typeof g.kelime === 'string' ? g.kelime : '') });
 
       case 'sira': {
         const gizli = process.env.CRON_SECRET;

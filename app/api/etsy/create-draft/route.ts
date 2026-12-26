@@ -478,6 +478,8 @@ export async function POST(req: Request) {
       folderNumber,
       productType,
       hareketAdet: uretSet?.hareketAdet || 0,
+      kelime: uretSet?.kelime || '',
+      cins: uretSet?.cins || '',
     });
     if (uretSet && uretSet.hareketAdet > 0) {
       // PNG ve JPG onde kalir: hareketli baslikta sonda, etiketlerde bir tane (aciklama basi ai-seo'da yazilir)
