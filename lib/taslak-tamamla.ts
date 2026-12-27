@@ -10,6 +10,7 @@ import { hareketVideoda } from './hareket-is';
 import { klasorAdla } from './uret-hedef';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
 import { setDosyalari, setleriOku } from './uret';
+import { takimAlt } from './takim-liste';
 
 // =====================================================================
 // TASLAK TAMAMLA: acilmis Etsy taslagina kapak, 10 resim, hediye resmi, video ve
@@ -124,14 +125,16 @@ export async function tamamla(setId: string, sureMs: number): Promise<{ devam: b
     // 1) resimler (Etsy ayni ilana ayni anda tek resim alir)
     if (!resimTamam(t, pdf)) {
       const altBase = String(r.altBase || t.baslik.split(/[|:]/)[0].replace(/^\s*\d+\s*/, '')).trim();
-      for (const y of eksikResimler(t, d.resimler.length, r.yuklenen)) {
+      // Takim setinde kapaktan sonra defter, masa ve 'hepsi' gorselleri gelir, ardindan tasarimlar
+      const mockup: string[] = Array.isArray(r.mockup) ? r.mockup : [], mAlt = takimAlt(altBase), dosya = [...mockup, ...d.resimler.map((x) => x.id)];
+      for (const y of eksikResimler(t, dosya.length, r.yuklenen)) {
         if (kalan() < 45000) break;
         try {
           const b = y.ne === 'kapak' ? await downloadDriveFile(r.kapakId, true)
-            : y.ne === 'resim' ? await downloadDriveFile(d.resimler[y.i].id, true)
+            : y.ne === 'resim' ? await downloadDriveFile(dosya[y.i], true)
             : Buffer.from(await (await fetch(BONUS_IMAGE_URL, { signal: AbortSignal.timeout(20000) })).arrayBuffer());
           await sharp(b).metadata();
-          const alt = y.ne === 'kapak' ? (altBase + ' clipart set ' + KAPAK_ALT).slice(0, 250) : y.ne === 'hediye' ? HEDIYE_ALT : buildAltText(altBase, y.i + 1, TASARIM);
+          const alt = y.ne === 'kapak' ? (altBase + ' clipart set ' + KAPAK_ALT).slice(0, 250) : y.ne === 'hediye' ? HEDIYE_ALT : y.i < mockup.length ? mAlt[y.i] : buildAltText(altBase, y.i + 1, TASARIM);
           await uc(() => uploadListingImage(t.id, b, y.rank, alt, 'shop1'));
           ilerledi = true;
           r.tamam.resim++;

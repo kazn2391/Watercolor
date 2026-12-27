@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARANANLAR, TARIH } from '@/lib/konu-liste';
+import { TAKIMLAR, TAKIM_FIYAT } from '@/lib/takim-liste';
 
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
 const DURUM: Record<string, string> = {
@@ -270,12 +271,23 @@ export default function UretSayfasi() {
           </div>
           <p style={{ fontSize: 12, color: '#777', margin: '8px 0 0' }}>Son bakış: {TARIH.split('-').reverse().join('.')}</p>
         </div>
+        <div style={{ background: '#fff0fa', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+          <b style={{ fontSize: 15 }}>Takım seti</b>
+          <p style={{ fontSize: 13, color: '#666', margin: '4px 0 10px' }}>Giyinik, ayakta duran, aynı renklerde bir aile. Kesip deftere yapıştırmalık. Birine bas, aşağıya eklenir. Kapağı, defter ve masa görselleri kendiliğinden yapılır, taslak fiyatı {String(TAKIM_FIYAT).replace('.', ',')} yazılır.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {TAKIMLAR.map((t) => (
+              <button key={t.id} disabled={!!is} onClick={() => yap('t_' + t.id, { is: 'takim_ekle', id: t.id }, () => setMesaj(t.tr + ' takımı aşağıya eklendi. Önce “3’lük deneme” yap.'))} style={{ minHeight: 44, padding: '6px 12px', background: '#fff', color: '#0b0b0b', border: '1px solid #ddd', borderRadius: 10, fontSize: 15 }}>
+                {is === 't_' + t.id ? 'Ekleniyor…' : t.tr}{v.konular.konular.some((k: any) => k.takim === t.id && k.durum === 'uretildi') ? ' ✓' : ''}
+              </button>
+            ))}
+          </div>
+        </div>
         {konular.map((k: any) => (
           <div key={k.id} style={{ borderTop: '1px solid #eee', padding: '12px 0' }}>
             <b>{k.ad}</b> {k.durum === 'onayli' && <span style={{ background: YESIL, borderRadius: 6, padding: '1px 7px', fontSize: 12 }}>onaylı</span>}
             <div style={{ fontSize: 14, color: '#555', margin: '4px 0' }}>{k.neden}</div>
             <div style={{ fontSize: 13, color: '#888', marginBottom: 8 }}>
-              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {(k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
+              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.takim ? 'Takım seti' : (k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id }, (d) => setiAc(d.setId))}>35 resim çiz</button>
@@ -325,6 +337,16 @@ export default function UretSayfasi() {
                 {s.kapakId && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={'https://drive.google.com/thumbnail?id=' + s.kapakId + '&sz=w1000'} alt="Kapak" referrerPolicy="no-referrer" style={{ width: '100%', maxWidth: 420, display: 'block', margin: '0 auto 12px', borderRadius: 10, border: '1px solid #ddd' }} />
+                )}
+                {s.mockup?.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
+                    {s.mockup.map((m: string, i: number) => (
+                      <a key={m} href={'https://drive.google.com/file/d/' + m + '/view'} target="_blank" rel="noopener noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={'https://drive.google.com/thumbnail?id=' + m + '&sz=w500'} alt={['Defterde', 'Masada', 'Setin tamamı'][i] || 'Görsel'} loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', display: 'block', borderRadius: 8, border: '1px solid #ddd' }} />
+                      </a>
+                    ))}
+                  </div>
                 )}
                 {s.uyari && <p style={{ color: '#a60', fontSize: 14 }}>Bozuk resim kontrolü yapılamadı, resimlere kendin bak. Kapak ilk 5 resimle yapıldı. ({s.uyari})</p>}
                 {s.kapakEski && <p style={{ color: '#a60', fontSize: 14 }}>Bir resmi değiştirdin. Kapağı yenile, yoksa kapakta eski resim kalabilir.</p>}

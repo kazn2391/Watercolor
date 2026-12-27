@@ -1,3 +1,4 @@
+import { TAKIM_FIYAT } from '@/lib/takim-liste';
 import { setVideoHazirla, setVideoIste } from '@/lib/set-video';
 import { claudeHarcama } from '@/lib/harcama';
 import { NextResponse } from 'next/server';
@@ -480,6 +481,7 @@ export async function POST(req: Request) {
       hareketAdet: uretSet?.hareketAdet || 0,
       kelime: uretSet?.kelime || '',
       cins: uretSet?.cins || '',
+      takim: uretSet?.takim || '',
     });
     if (uretSet && uretSet.hareketAdet > 0) {
       // PNG ve JPG onde kalir: hareketli baslikta sonda, etiketlerde bir tane (aciklama basi ai-seo'da yazilir)
@@ -640,6 +642,7 @@ export async function POST(req: Request) {
       description: seo.description,
       tags: seo.tags,
       taxonomyId,
+      ...(uretSet?.takim ? { price: TAKIM_FIYAT } : {}),
       materials: isLineArt
         ? ['digital file', 'ink', 'line art']
         : ['digital file', finalHasPngSubfolder ? 'png' : 'jpg', 'watercolor'],

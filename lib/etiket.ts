@@ -5,6 +5,7 @@
 //   watercolor clipart 1.000 / 584 bin, sublimation png 140 / 2,5 milyon, sublimation design 6.600 / 2 milyon,
 //   digital download 9.900 / 11 milyon                                  -> yer kaplar, etiket olmaz
 //   funny clipart 8.100 / 217 bin, cute clipart 12.100 / 416 bin, transparent png 33.100 / 232 bin,
+//   paper dolls 165.000 / 620 bin, fussy cut 590 / 60 bin (takim setleri, 27 Aralik),
 //   dog png 27.100 / 176 bin, junk journal 90.500 / 718 bin             -> kalir
 // Etsy arama kutusu "dog clipart" yazinca: dog clipart bundle, png, watercolor, vintage.
 // Etsy'nin kendi kurali: 13 etiketin hepsi, cok kelimeli, birbirinden farkli.
@@ -16,6 +17,7 @@ export interface EtiketGirdi {
   ruh?: string; // funny, cute...
   bayram?: string; // easter, christmas...
   png: boolean;
+  once?: string[]; // takim setinde: paper dolls, dog paper doll, fussy cut
 }
 
 const EN_UZUN = 20;
@@ -52,6 +54,7 @@ export function etiketKur(g: EtiketGirdi): string[] {
   if (s) {
     ekle(s + ' clipart');
     if (g.png) ekle(s + ' png'); else ekle(s + ' printable', 'printable ' + s);
+    for (const x of g.once || []) ekle(x);
     if (b && !s.includes(b)) ekle(b + ' ' + s);
     if (b) ekle(b + ' clipart', b + ' png');
     ekle('watercolor ' + s);

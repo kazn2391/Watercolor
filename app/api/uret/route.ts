@@ -10,6 +10,7 @@ import {
   konularOku,
   konularYaz,
   konuSec,
+  takimKonu,
   setAc,
   setCiz,
   setleriOku,
@@ -119,6 +120,14 @@ export async function POST(req: Request) {
         };
         v.konular.unshift(k);
         await konularYaz({ tarih: v.tarih, konular: v.konular });
+        return NextResponse.json({ ok: true });
+      }
+
+      case 'takim_ekle': {
+        const k = takimKonu(String(g.id || ''));
+        const v = await konularOku();
+        if (v.konular.some((x) => x.takim === k.takim && (x.durum === 'bekliyor' || x.durum === 'onayli'))) return hata('Bu takım zaten aşağıda, listede duruyor');
+        await konularYaz({ tarih: v.tarih, konular: [k, ...v.konular] });
         return NextResponse.json({ ok: true });
       }
 

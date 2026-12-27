@@ -4,6 +4,8 @@ import { type HareketIs, EN_AZ, hareketBiten, hareketIlerle, hareketSay, hareket
 import { claudeJson } from './claude-json';
 import { yuvaSec, yuvaTek } from './konu-liste';
 import { kapakYap } from './kapak';
+import { takimKapak, takimGorsel } from './takim';
+import { TAKIM_FIYAT, takimAd, takimBul, takimPrompt, takimSoru } from './takim-liste';
 import { kapakIcinSec } from './kapak-sec';
 import { webhookImza } from './uret-yetki';
 import { downloadDriveFile } from './drive-reader';
@@ -73,6 +75,7 @@ export interface Konu {
   tek?: boolean; // true: butun resimlerde ayni karakter
   kelime?: string; // Etsy'de aranan ana kelime (dog), basliga ve etiketlere girer
   cins?: string; // dar kelime (dachshund)
+  takim?: string; // takim seti (lib/takim-liste.ts): giyinik, ayakta, ayni aileden karakterler
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
 }
 
@@ -229,10 +232,22 @@ export async function konuSec(istek: string = ''): Promise<Konu[]> {
   });
   if (konular.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
   // Onaylanmis ama henuz cizilmemis konular kaybolmasin; tek kelimeyle aramada bekleyenler de kalir
-  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || (istek && k.durum === 'bekliyor'));
+  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || ((istek || k.takim) && k.durum === 'bekliyor'));
   await konularYaz({ tarih: simdi(), konular: istek ? [...konular, ...kalan] : [...kalan, ...konular] });
   await satirYaz('uret_pazar', 'done', { verilen: [...konular.map((k) => k.ad), ...verilen].slice(0, 80), sayac });
   return konular;
+}
+
+/** Takim seti konusu: adi, renkleri ve tarifi listeden gelir, yapay zeka harcamaz. */
+export function takimKonu(id: string): Konu {
+  const t = takimBul(id);
+  if (!t) throw new Error('Bu takım listede yok');
+  return {
+    id: Date.now().toString(36) + '_t', ad: t.tr + ' takımı: ' + takimAd(t), satir1: t.satir1, satir2: 'PAPER DOLLS',
+    tarif: 'A matching family of dressed ' + t.cogul + ' standing upright, vintage paper doll style: ' + t.dunya,
+    neden: 'Kesip deftere yapıştırmalık giyinik karakterler, hepsi aynı renklerde. Fiyatı ' + String(TAKIM_FIYAT).replace('.', ',') + ' yazılır.',
+    tarz: 'suluboya', model: 'zimage', tek: false, kelime: t.kelime, takim: t.id, durum: 'bekliyor',
+  };
 }
 
 // ---------------------------------------------------------------- 2) sahneler
@@ -246,24 +261,26 @@ const SON =
   'Whole subject fully visible, centered with wide empty margins, isolated on a plain pure white background, no text, no letters, no frame, no watermark.';
 
 async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; sahneler: { tr: string; en: string }[] }> {
-  const tek = tekMi(konu);
-  const soru =
+  const tek = tekMi(konu), takim = takimBul(konu.takim);
+  const soru = takim ? takimSoru(takim, adet) :
     'Write ' + adet + ' clearly different clipart scenes for one Etsy set.\nTheme: ' + konu.tarif + '\n' +
     (tek
       ? 'One recurring character appears in every scene. "karakter": an exact, short English description of it (species, fur colors, markings, one signature accessory). Do not repeat that description inside the scenes, call it "the character". In about 6 scenes show 2 to 5 of them together.\n'
       : 'There is no recurring character: every scene shows a DIFFERENT animal or subject with a different face, mood and pose. "karakter": "". Describe the subject fully in each scene.\n') +
     'Mix emotions: fun, play, longing, calm, pride, love, mischief, surprise, teamwork. Simple readable poses, few props, max 35 words per scene. Nothing that could look like blood or injury. No text in the image. No trademarks or known characters.\n' +
     'JSON only: {"karakter":"","sahneler":[{"tr":"short Turkish title","en":"English scene"}]}';
-  const j = await claudeJson(soru, { maxTokens: 6000, anahtar: 'sahneler', is: 'Sahne yazma' });
+  const j = await claudeJson(soru, { maxTokens: takim ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma' });
   const sahneler = (Array.isArray(j.sahneler) ? j.sahneler : [])
     .filter((s: any) => s && s.en && !yasakMi(s.en))
     .slice(0, adet)
     .map((s: any) => ({ tr: String(s.tr || '').slice(0, 80), en: String(s.en).slice(0, 500) }));
   if (sahneler.length < Math.min(3, adet)) throw new Error('Sahne yazilamadi, tekrar dene');
-  return { karakter: String(j.karakter || '').slice(0, 400), sahneler };
+  return { karakter: takim ? '' : String(j.karakter || '').slice(0, 400), sahneler };
 }
 
 function promptKur(konu: Konu, karakter: string, sahne: string): string {
+  const takim = takimBul(konu.takim);
+  if (takim) return takimPrompt(takim, sahne);
   return [
     konu.tarz === 'murekkep' ? TARZ_MUREKKEP : TARZ_SULUBOYA,
     karakter ? 'The character: ' + karakter + '.' : '',
@@ -564,18 +581,31 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
     if (satir2 !== undefined) set.konu.satir2 = satir2.slice(0, 18);
 
     const a = await ayarOku();
-    const kapak = await kapakYap({
+    const takim = takimBul(set.konu.takim);
+    const kapakGirdi = {
       resimler: sira.map((i) => buflar[i]),
       satir1: set.konu.satir1,
       satir2: set.konu.satir2,
       adet: satista.length,
-      format: a.png ? 'PNG' : 'JPG',
-    });
+      format: (a.png ? 'PNG' : 'JPG') as 'PNG' | 'JPG',
+    };
+    const kapak = takim ? await takimKapak(kapakGirdi).catch(() => kapakYap(kapakGirdi)) : await kapakYap(kapakGirdi);
     // Ayri klasor: kapak urun resmi sayilmasin, PNG'ye cevrilmesin, sayiyi 31 yapmasin
     const kk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Covers');
     const yeni = await oauthUploadFileToDrive(kk, (set.numara ? set.numara + ' - ' : '') + ingilizceAd(set) + ' - cover.jpg', kapak, 'image/jpeg');
     if (set.kapakId) { try { await oauthDeleteFile(set.kapakId); } catch (e) {} }
     set.kapakId = yeni;
+    // Takim seti: defterde, masada ve setin tamami. Olmazsa set yine hazir olur, ilana normal resimler gider
+    if (takim && satista.length >= 10) {
+      try {
+        const temiz = satista.filter((i) => !(set.kusurlu || []).includes(iyi[i].result.no));
+        const g = await takimGorsel(takim, [...sira].reverse().map((i) => buflar[i]), [...temiz.filter((i) => !sira.includes(i)), ...temiz.filter((i) => sira.includes(i)), ...satista.filter((i) => !temiz.includes(i))].map((i) => buflar[i]));
+        const idler: string[] = [];
+        for (let i = 0; i < g.length; i++) idler.push(await oauthUploadFileToDrive(kk, (set.numara ? set.numara + ' - ' : '') + ingilizceAd(set) + ' - mockup ' + (i + 1) + '.jpg', g[i], 'image/jpeg'));
+        await copeAt(...(set.mockup || []));
+        set.mockup = idler;
+      } catch (e) { console.error('[uret] takim gorselleri', e); }
+    }
     set.kapakSira = sira.map((i) => iyi[i].result.no);
     set.kapakEski = false;
     await satirYaz(setId, 'hazir', set);
@@ -787,6 +817,7 @@ export async function setDosyalari(setId: string) {
     satir2: String(s.result.konu.satir2 || ''),
     kelime: String(s.result.konu.kelime || ''),
     cins: String(s.result.konu.cins || ''),
+    takim: String(s.result.konu.takim || ''),
     png: satista.length > 0 && satista.every((x) => x.result.pngId),
     resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no), mimeType: 'image/jpeg' })),
   };
