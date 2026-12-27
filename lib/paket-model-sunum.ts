@@ -52,7 +52,7 @@ export async function modelSunum(m: Malzeme, md: Model, kullanim: string[]): Pro
 async function modelVideo(m: Malzeme, md: Model, p: Record<string, Buffer>, v: { k: string; ad: string }[]): Promise<Buffer> {
   const { r, g } = m.tema, GIR = 2.3, SAH = 1.95, X0 = 70, Y0 = 230, SG = 940, SY = 705;
   const ham = (s: sharp.Sharp) => s.flatten({ background: ZEMIN }).removeAlpha().toColourspace('srgb').raw().toBuffer();
-  const yz = (t: string, y: number, boy: number, renk: string, yazi = '#ffffff') => { const a = temizle(t.toUpperCase()); return kutu(a, B / 2, y, sigdir(a, boy, 1000), renk, yazi, -1).svg; };
+  const yz = (t: string, y: number, boy: number, renk: string, yazi = '#ffffff') => { const a = temizle(t.toUpperCase()); return kutu(a, B / 2, y, sigdir(a, boy, 850), renk, yazi, -1).svg; };
   const zem = '<rect width="1080" height="1080" fill="' + ZEMIN + '"/>';
   const spr = async (i: number, w: number, h: number): Promise<Parca> => { const c = m.cizim[i % m.cizim.length], b = kutula(c, w, h); return parca(sharp((await kucult(c, 900)).png).resize(Math.round(b.w), Math.round(b.h), { fit: 'fill' })); };
   const [k0, k1, k2] = await Promise.all([spr(0, 430, 380), spr(1, 330, 340), spr(2, 215, 205)]);

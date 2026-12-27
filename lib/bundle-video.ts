@@ -20,7 +20,7 @@ const ham = (s: sharp.Sharp) => s.flatten({ background: '#ffffff' }).removeAlpha
 /** Hafif asip yerine oturan gelis. */
 const zip = (x: number) => { const k = kis(x); return 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
 
-async function yazi(t: string, boy: number, zemin: string, renk = SIYAH, aci = -1.5, gen = 1000): Promise<Parca> {
+async function yazi(t: string, boy: number, zemin: string, renk = SIYAH, aci = -1.5, gen = 850): Promise<Parca> {
   const m = temizle(t.toUpperCase()), b = sigdir(m, boy, gen), H = Math.ceil(b * 1.25 + 40);
   return parca(svg(kutu(m, B / 2, 20 + b * 0.12, b, zemin, renk, aci).svg, B, H));
 }
@@ -80,7 +80,7 @@ export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
           }
         });
         const e = 1 - Math.pow(1 - kis((t - 0.1) / 1.3), 3), n = e >= 1 ? g.vaat : Math.floor((g.vaat * e) / 50) * 50;
-        if (!sayac.has(n)) sayac.set(n, await yazi(n + '+', 330, PEMBE, SIYAH, -1.5, 960));
+        if (!sayac.has(n)) sayac.set(n, await yazi(n + '+', 330, PEMBE, SIYAH, -1.5, 850));
         koy(h, sayac.get(n)!, 0, 240);
         gel(h, alt, 240 + 330, t, 0.05, -1); gel(h, kuc, 240 + 505, t, 0.2, 1);
         return h;
@@ -121,7 +121,7 @@ export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
     const l = g.gruplar.slice(0, 14).map((x) => grupAdi(x)), adim = Math.min(118, 846 / l.length);
     const bas = await yazi(l.length + ' SORTED FOLDERS', 160, PEMBE, SIYAH, -1);
     // Butun adlar alt alta ve ayni boyda: telefonda okunacak kadar buyuk
-    const boy = Math.min(94, adim * 0.86, ...l.map((x) => sigdir(x, 100, 1020)));
+    const boy = Math.min(94, adim * 0.86, ...l.map((x) => sigdir(x, 100, 850)));
     const ad = await Promise.all(l.map(async (x, i) => ({ p: await parca(svg(kutu(x, B / 2, 20, boy, i % 2 ? '#ffffff' : YESIL, SIYAH, 0).svg, B, Math.ceil(boy * 1.3 + 40))), x: 0, y: 188 + i * adim })));
     const her = Math.min(0.13, 1.2 / l.length);
     sahneler.push({

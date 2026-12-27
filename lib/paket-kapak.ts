@@ -11,8 +11,8 @@ export const jpg = (b: string, olcek = 1) =>
   svgCiz('<rect width="' + S + '" height="' + S + '" fill="' + ZEMIN + '"/>' + b, S, S, olcek).flatten({ background: ZEMIN })
     .withMetadata({ density: 300 }).jpeg({ quality: 91 }).toBuffer();
 
-/** Basligi sigacak boyda renkli kutuya yazar. */
-export function bas(t: string, y: number, enB: number, renk: string, yazi = '#ffffff', aci = -1, cx = S / 2, gen = 2760) {
+/** Basligi sigacak boyda renkli kutuya yazar. gen 2260: Etsy telefonda kapagi yandan keser, yalniz orta %80 gorunur. */
+export function bas(t: string, y: number, enB: number, renk: string, yazi = '#ffffff', aci = -1, cx = S / 2, gen = 2260) {
   const m = temizle(t.toUpperCase());
   const b = sigdir(m, enB, gen);
   const k = kutu(m, cx, y, b, renk, yazi, aci);
@@ -55,7 +55,7 @@ const U = (b: Buffer) => veri(b);
 
 /** Ic gorsel: ustte baslik, ortada icerik. */
 export function pano(m: Malzeme, baslik: string, alt: string, ic: string, renk: string): Promise<Buffer> {
-  const h = bas(baslik, 110, 270, renk);
+  const h = bas(baslik, 110, 270, renk, '#ffffff', -1, S / 2, 2760); // ic gorsel: kesilmez
   return jpg(h.svg + (alt ? satirla(alt, 'B', 84, 2500).map((s, i) => yaziSvg(s, S / 2, h.alt + 130 + i * 104, 'B', 84, MUREKKEP, 'orta')).join('') : '') + ic, 2 / 3);
 }
 function listePano(m: Malzeme, baslik: string, maddeler: string[], renk: string, ek = ''): Promise<Buffer> {
@@ -159,7 +159,7 @@ export async function paketKapagi(m: Malzeme, yil: number): Promise<Buffer> {
     [0, 1, 2, 3].map((i, k) => kare(veri(a[i], 'jpeg'), 120 + k * 262, 1880 + (k % 2) * 50, 246, 738, (k - 1) * 4, 9)).join('') +
     [0, 1, 2].map((i, k) => resimSvg(U(e[i]), 1880 + k * 345, 1960 + (k % 2) * 50, 325, 576, (k - 1) * 6)).join('') +
     ch(0, 1130, 2660, 760, 720) +
-    bas('Planner', 2700, 122, SIYAH, '#fff', 0, 480, 800).svg + bas('Reading set', 2700, 122, r, '#fff', 0, 1450, 900).svg + bas('Journal kit', 2700, 122, g, '#fff', 0, 2450, 900).svg);
+    bas('Planner', 2700, 122, SIYAH, '#fff', 0, 670, 600).svg + bas('Reading set', 2700, 122, r, '#fff', 0, 1420, 840).svg + bas('Journal kit', 2700, 122, g, '#fff', 0, 2250, 760).svg);
 }
 
 /** Uc temali buyuk paket: temalarin paket kapaklarindan kurulur. */
@@ -167,7 +167,7 @@ export async function buyukKapak(kapaklar: Buffer[], renkler: { r: string; g: st
   const u = await Promise.all(kapaklar.slice(0, 3).map(async (b) => veri(await sharp(b).resize(1500, 1500).jpeg({ quality: 88 }).toBuffer(), 'jpeg')));
   const b1 = bas('Mega bundle', 90, 430, renkler.r), b2 = bas('3 themes in one', b1.alt - 6, 230, renkler.g);
   return jpg(b1.svg + b2.svg + kare(u[0], 40, 950, 1250, 1250, -6) + kare(u[1], 1710, 950, 1250, 1250, 6) + kare(u[2], 800, 1060, 1400, 1400) +
-    bas('3 planners', 2620, 135, SIYAH, '#fff', 0, 480, 860).svg + bas('3 reading sets', 2620, 135, renkler.r, '#fff', 0, 1460, 980).svg + bas('3 journal kits', 2620, 135, renkler.g, '#fff', 0, 2480, 940).svg +
+    bas('3 planners', 2620, 135, SIYAH, '#fff', 0, 690, 640).svg + bas('3 reading sets', 2620, 135, renkler.r, '#fff', 0, 1450, 820).svg + bas('3 journal kits', 2620, 135, renkler.g, '#fff', 0, 2260, 740).svg +
     bas('Instant download', 2800, 110, YESIL, SIYAH, -1).svg);
 }
 export type { Gorsel };

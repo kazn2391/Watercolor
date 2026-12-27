@@ -83,8 +83,8 @@ export async function setVideoIste(g: SetVideoGirdi, sureMs: number): Promise<Bu
 const svg = (ic: string, w = B, h = B) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + ic + '</svg>'));
 const ham = (s: sharp.Sharp) => s.flatten({ background: '#ffffff' }).removeAlpha().toColourspace('srgb').raw().toBuffer();
 
-/** Renkli kutulu yazi, saydam parca olarak (kendi basina hareket eder). */
-async function yazi(t: string, boy: number, zemin: string, renk = SIYAH, aci = -1.5, gen = 980): Promise<Parca> {
+/** Renkli kutulu yazi, saydam parca olarak (kendi basina hareket eder). gen 850: telefonda yalniz orta %80 gorunur. */
+async function yazi(t: string, boy: number, zemin: string, renk = SIYAH, aci = -1.5, gen = 850): Promise<Parca> {
   const m = temizle(t.toUpperCase());
   const b = sigdir(m, boy, gen), H = Math.ceil(b * 1.25 + 40);
   return parca(svg(kutu(m, B / 2, 20 + b * 0.12, b, zemin, renk, aci).svg, B, H));
@@ -256,7 +256,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
       if (e > en) { en = e; ox = a / q; oy = b / q; }
     }
     const inc = Math.floor(g.px / 300);
-    const y = await yazi('HIGH PRINT QUALITY', 150, YESIL), y2 = await yazi(g.px + ' PIXELS', 84, SIYAH, '#ffffff', 1, 390), y3 = await yazi('PRINTS UP TO ' + inc + ' INCHES', 78, PEMBE, SIYAH, -1, 590);
+    const y = await yazi('HIGH PRINT QUALITY', 150, YESIL), y2 = await yazi(g.px + ' PIXELS', 84, SIYAH, '#ffffff', 1, 340), y3 = await yazi('PRINTS UP TO ' + inc + ' INCHES', 78, PEMBE, SIYAH, -1, 490);
     const zemin = await ham(svg('<rect width="1080" height="1080" fill="#fff"/><rect x="62" y="200" width="956" height="786" rx="26" fill="' + SIYAH + '"/>'));
     sahneler.push({
       sure: hareketli ? 2.3 : 2.8, zemin, ciz: async (t, h) => {
@@ -267,7 +267,7 @@ export async function setVideoYap(g: SetVideoGirdi): Promise<Buffer> {
         const p = await sharp(data, { raw: { width: W, height: H, channels: 3 } }).extract({ left: x, top: yy, width: cw, height: ch }).resize(PW, PH, { fit: 'fill' }).raw().toBuffer();
         for (let r = 0; r < PH; r++) p.copy(h, ((208 + r) * B + 70) * 3, r * PW * 3, (r + 1) * PW * 3);
         koy(h, y, 0, 8);
-        koy(h, y2, -310, 930 + (1 - zip((t - 0.9) / 0.4)) * 260); koy(h, y3, 215, 930 + (1 - zip((t - 1.05) / 0.4)) * 260);
+        koy(h, y2, -252, 930 + (1 - zip((t - 0.9) / 0.4)) * 260); koy(h, y3, 185, 930 + (1 - zip((t - 1.05) / 0.4)) * 260);
       },
     });
   }

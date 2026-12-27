@@ -13,7 +13,7 @@ const X0 = 70, Y0 = 230, SG = 940, SY = 705; // ekran alani
 const K = SG / AW;
 
 const ham = (s: sharp.Sharp) => s.flatten({ background: ZEMIN }).removeAlpha().toColourspace('srgb').raw().toBuffer();
-const yaziKutu = (t: string, y: number, boy: number, renk: string, yz = '#ffffff', gen = 1000) => { const m = temizle(t.toUpperCase()); return kutu(m, B / 2, y, sigdir(m, boy, gen), renk, yz, -1).svg; };
+const yaziKutu = (t: string, y: number, boy: number, renk: string, yz = '#ffffff', gen = 850) => { const m = temizle(t.toUpperCase()); return kutu(m, B / 2, y, sigdir(m, boy, gen), renk, yz, -1).svg; };
 const tab = (uri: string, x: number, y: number, w: number, aci = 0) => {
   const k = w * 0.028, ic = w - 2 * k, h = (ic * AH) / AW + 2 * k;
   return '<g transform="rotate(' + aci + ' ' + (x + w / 2) + ' ' + (y + h / 2) + ')"><rect x="' + (x + 4) + '" y="' + (y + 12) + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#000" opacity=".12"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + w * 0.05 + '" fill="#1d1b1a"/>' + resimSvg(uri, x + k, y + k, ic, h - 2 * k) + '</g>';

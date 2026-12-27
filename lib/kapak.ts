@@ -10,6 +10,11 @@ import font from './kapak-font.json';
 // =====================================================================
 
 const BOY = 3000;
+// Etsy telefonda aramada kapagi 4:5 gosterir: karenin sagindan ve solundan 300'er nokta kesilir.
+// Yazilar hep icerde kalir (YAZI_G), karakterler en cok TAS kadar tasar. Kare halinde de dolu durur.
+const KESIK = 300;
+const YAZI_G = BOY - 2 * KESIK - 140;
+const TAS = 90;
 export const PEMBE = '#ff5fc4';
 export const YESIL = '#c3ff4d';
 export const SIYAH = '#0b0b0b';
@@ -205,6 +210,14 @@ export function sigdir(t: string, enBuyuk: number, enGenis: number): number {
   return Math.min(enBuyuk, enGenis / (g + 0.22));
 }
 
+/** Yazi boylari: iki satir ve alttaki yesil satir hep YAZI_G'ye sigar. */
+function yaziBoy(s1: string, s2: string, g: KapakGirdi) {
+  const b1 = sigdir(s1, 370, YAZI_G);
+  const b2 = s2 ? sigdir(s2, Math.min(275, b1 * 0.85), YAZI_G * 0.92) : 0;
+  const alt = genislik((g.adet ? g.adet + ' ' : '') + g.format) + 0.22 + (genislik('COMMERCIAL USE') + 0.22) * 0.68;
+  return { b1, b2, b3: Math.min(185, (YAZI_G - 34) / alt) };
+}
+
 /** Neon yazi kutulari: iki kapak duzeni de aynisini kullanir. */
 function yaziSvg(g: KapakGirdi, s1: string, s2: string, b1: number, b2: number, b3: number, yaziUst: number): Buffer {
   let y = yaziUst;
@@ -218,14 +231,14 @@ function yaziSvg(g: KapakGirdi, s1: string, s2: string, b1: number, b2: number, 
   }
   const t3 = (g.adet ? g.adet + ' ' : '') + g.format;
   const t4 = 'COMMERCIAL USE';
+  const b4 = b3 * 0.68;
   const g3 = genislik(t3) * b3 + b3 * 0.22;
-  const b4 = 150;
   const g4 = genislik(t4) * b4 + b4 * 0.22;
-  const bas = 1500 - (g3 + g4 + 40) / 2;
+  const bas = 1500 - (g3 + g4 + 34) / 2;
   yazilar += kutu(t3, bas + g3 / 2, y, b3, YESIL, SIYAH, -1).svg;
-  yazilar += kutu(t4, bas + g3 + 40 + g4 / 2, y + 22, b4, YESIL, SIYAH, -1).svg;
+  yazilar += kutu(t4, bas + g3 + 34 + g4 / 2, y + b3 * 0.1, b4, YESIL, SIYAH, -1).svg;
   const marka = temizle(g.marka || 'SuzyFlowArt');
-  yazilar += kutu(marka, 1500, 2855, 120, SIYAH, '#ffffff', 0).svg;
+  yazilar += kutu(marka, 1500, 2872, 104, SIYAH, '#ffffff', 0).svg;
 
   return Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + BOY + '" height="' + BOY + '">' + yazilar + '</svg>'
@@ -249,9 +262,7 @@ export async function kapakYap(g: KapakGirdi): Promise<Buffer> {
   // --- yazi olculeri ---
   const s1 = temizle(g.satir1.toUpperCase()) || 'CLIPART';
   const s2 = temizle(g.satir2.toUpperCase());
-  const b1 = sigdir(s1, 470, 2720);
-  const b2 = s2 ? sigdir(s2, Math.min(340, b1 * 0.85), 2300) : 0;
-  const b3 = 225;
+  const { b1, b2, b3 } = yaziBoy(s1, s2, g);
   const yaziYuk = b1 * 0.94 + (s2 ? b2 * 0.9 : 0) + b3 * 0.94;
   const yaziUst = 1450 - yaziYuk / 2;
   const yaziAlt = yaziUst + yaziYuk;
@@ -277,11 +288,13 @@ export async function kapakYap(g: KapakGirdi): Promise<Buffer> {
 
   // --- ust sira: ayni boyda, tabanlari yazinin hemen ustunde ---
   if (ust.length > 0) {
+    const alan = BOY - 2 * (KESIK - TAS);
     const enlerToplami = ust.reduce((t, k) => t + k.w / k.h, 0);
-    const ustYuk = Math.min(yaziUst + 60, 3080 / enlerToplami);
+    const ustYuk = Math.min(yaziUst + 30, alan / enlerToplami);
     const toplam = enlerToplami * ustYuk;
-    const bosluk = ust.length > 1 ? (3060 - toplam) / (ust.length - 1) : 0;
-    let x = ust.length > 1 ? -30 : (BOY - toplam) / 2;
+    // Dar karakterler uclara yapismasin: arada en cok 220 bosluk
+    const bosluk = ust.length > 1 ? Math.min(220, (alan - toplam) / (ust.length - 1)) : 0;
+    let x = (BOY - toplam - bosluk * (ust.length - 1)) / 2;
     for (const k of ust) {
       const w = (k.w / k.h) * ustYuk;
       await koy(k, x, yaziUst + 40 - ustYuk, w);
@@ -291,14 +304,16 @@ export async function kapakYap(g: KapakGirdi): Promise<Buffer> {
 
   // --- alt sira: solda bir karakter, sagda dev surat (alttan tasar) ---
   const altYuk = BOY - yaziAlt;
-  const devG = altSol ? 1720 : 2300;
-  const devX = altSol ? BOY - devG + 40 : (BOY - devG) / 2;
+  const sol = KESIK - TAS;
+  const sag = BOY - sol;
+  const devG = altSol ? 1500 : 2100;
+  const devX = altSol ? sag - devG : (BOY - devG) / 2;
   if (altSol) {
-    const w = Math.min(1380, ((altYuk + 20) * altSol.w) / altSol.h);
+    const w = Math.min(1120, ((altYuk + 10) * altSol.w) / altSol.h);
     const hh = (altSol.h * w) / altSol.w;
-    await koy(altSol, Math.max(-60, (1300 - w) / 2 - 40), BOY - hh - 10, w);
+    await koy(altSol, sol + Math.max(0, (devX - sol - w) / 2), BOY - hh - 10, w);
   }
-  await koy(dev, devX, yaziAlt + 45, Math.max(devG, 0));
+  await koy(dev, devX, yaziAlt + 40, devG);
 
   parcalar.push({ input: yaziSvg(g, s1, s2, b1, b2, b3, yaziUst), left: 0, top: 0 });
 
@@ -318,9 +333,7 @@ export async function kapakDolu(g: KapakGirdi): Promise<Buffer> {
   if (r.length < 3) throw new Error('Kapak icin en az 3 resim gerekli');
   const s1 = temizle(g.satir1.toUpperCase()) || 'CLIPART';
   const s2 = temizle(g.satir2.toUpperCase());
-  const b1 = sigdir(s1, 430, 2620);
-  const b2 = s2 ? sigdir(s2, Math.min(310, b1 * 0.85), 2200) : 0;
-  const b3 = 225;
+  const { b1, b2, b3 } = yaziBoy(s1, s2, g);
   const yuk = b1 * 0.94 + (s2 ? b2 * 0.9 : 0) + b3 * 0.94;
   const A = 26;
   const orta = 1330;
@@ -328,8 +341,12 @@ export async function kapakDolu(g: KapakGirdi): Promise<Buffer> {
   const buyuk = r[r.length - 1];
   const oteki = r.slice(0, -1);
   const alt = oteki.length >= 3 ? oteki.pop()! : null;
-  const uw = Math.floor((BOY - A * (oteki.length - 1)) / oteki.length);
-  const kare: [Buffer, number, number, number, number][] = oteki.map((b, i) => [b, i * (uw + A), 0, i === oteki.length - 1 ? BOY - i * (uw + A) : uw, orta]);
+  // Distaki kareler telefonda kesilecek pay kadar genis: kesilince hepsi ayni gorunur
+  const uw = Math.floor((BOY - 2 * KESIK - A * (oteki.length - 1)) / oteki.length);
+  const kare: [Buffer, number, number, number, number][] = oteki.map((b, i) => {
+    const x = i === 0 ? 0 : KESIK + i * (uw + A), son = i === oteki.length - 1 ? BOY : KESIK + i * (uw + A) + uw;
+    return [b, x, 0, son - x, orta];
+  });
   const y2 = orta + A;
   if (alt) kare.push([alt, 0, y2, 1260, BOY - y2], [buyuk, 1260 + A, y2, BOY - 1260 - A, BOY - y2]);
   else kare.push([buyuk, 0, y2, BOY, BOY - y2]);
