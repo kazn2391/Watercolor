@@ -431,6 +431,10 @@ export default function UretSayfasi() {
           <input type="checkbox" checked={!!a.hareketli} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', hareketli: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
           <span><b>Setler hareketli olsun</b><br /><span style={{ fontSize: 13, color: '#777' }}>İşaretliyken taslağı açılacak her setten 10 resim hareketli de olur (GIF + MP4), video onlarla başlar. Set başına genelde 1-2 sent, en çok 8 sent. Tek seti ayrıca seçmek için sete dokun.</span></span>
         </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8 }}>
+          <input type="checkbox" checked={!!a.usta} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', usta: e.target.checked })} style={{ width: 22, height: 22, flexShrink: 0 }} />
+          <span><b>Sahneleri ve ilan yazısını usta model yazsın</b><br /><span style={{ fontSize: 13, color: '#777' }}>Kapalıyken yeni ucuz model yazar, set başı yaklaşık 1 sent. Fikirler ya da yazılar zayıf gelirse aç, set başı yaklaşık 9 sent.</span></span>
+        </label>
         <label htmlFor="gun-sinir" style={{ display: 'block', fontSize: 14, marginTop: 8 }}>Günde en çok kaç set çizsin?</label>
         <select id="gun-sinir" value={a.gunSinir} disabled={!!is} onChange={(e) => yap('ayar', { is: 'ayar', gunSinir: Number(e.target.value) })} style={{ ...girdi, marginTop: 4 }}>
           <option value={0}>Sınır yok, onayladıklarım bitene kadar</option>

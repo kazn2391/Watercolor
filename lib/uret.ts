@@ -1,7 +1,7 @@
 import { supabaseAdmin } from './supabase';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
 import { type HareketIs, EN_AZ, hareketBiten, hareketIlerle, hareketSay, hareketSil } from './hareket-is';
-import { claudeJson } from './claude-json';
+import { HIZLI, USTA, claudeJson } from './claude-json';
 import { yuvaSec, yuvaTek } from './konu-liste';
 import { kapakYap } from './kapak';
 import { takimKapak, takimGorsel } from './takim';
@@ -54,6 +54,7 @@ export interface Ayar {
   png: boolean;
   upscale: boolean;
   hareketli: boolean; // her yeni setten 10 resim hareketli de olur
+  usta: boolean; // sahneleri ve ilan yazisini pahali model yazar
   denemeOnay: boolean;
   kokId: string;
   sonrakiNo: number | null;
@@ -80,7 +81,7 @@ export interface Konu {
 }
 
 const VARSAYILAN: Ayar = {
-  otomatik: false, otoTaslak: true, gunSinir: 0, png: true, upscale: false, hareketli: false, denemeOnay: false, kokId: '', sonrakiNo: null,
+  otomatik: false, otoTaslak: true, gunSinir: 0, png: true, upscale: false, hareketli: false, usta: false, denemeOnay: false, kokId: '', sonrakiNo: null,
   hedefId: '', hedefAd: '',
 };
 
@@ -205,7 +206,7 @@ export async function konuSec(istek: string = ''): Promise<Konu[]> {
     '- tekKarakter: true if ONE recurring character appears in all scenes, false if every picture has a different animal\n' +
     'Answer: JSON only, {"konular":[{...' + yuvalar.length + ' items}]}';
 
-  const j = await claudeJson(soru, { maxTokens: 3500, anahtar: 'konular', is: 'Konu bulma' });
+  const j = await claudeJson(soru, { maxTokens: 3500, anahtar: 'konular', is: 'Konu bulma', model: USTA, efor: 'low' });
   const damga = Date.now().toString(36);
   const dolu = new Set<number>();
   const konular: Konu[] = [];
@@ -269,7 +270,14 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
       : 'There is no recurring character: every scene shows a DIFFERENT animal or subject with a different face, mood and pose. "karakter": "". Describe the subject fully in each scene.\n') +
     'Mix emotions: fun, play, longing, calm, pride, love, mischief, surprise, teamwork. Simple readable poses, few props, max 35 words per scene. Nothing that could look like blood or injury. No text in the image. No trademarks or known characters.\n' +
     'JSON only: {"karakter":"","sahneler":[{"tr":"short Turkish title","en":"English scene"}]}';
-  const j = await claudeJson(soru, { maxTokens: takim ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma' });
+  // Eksik, tekrar eden ya da cok kisa sahne gelirse siradaki model yazar: cizim parasi bosa gitmesin
+  const dogru = (x: any) => {
+    const l = (Array.isArray(x.sahneler) ? x.sahneler : []).map((s: any) => String(s?.en || '').trim().toLowerCase());
+    const iyi = new Set(l.filter((e: string) => e.split(/\s+/).length >= 5 && !yasakMi(e)));
+    return iyi.size >= (adet > 10 ? adet - 2 : adet);
+  };
+  const usta = (await ayarOku()).usta;
+  const j = await claudeJson(soru, { maxTokens: takim ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma', model: usta ? USTA : HIZLI, efor: usta ? 'low' : 'medium', dogru });
   const sahneler = (Array.isArray(j.sahneler) ? j.sahneler : [])
     .filter((s: any) => s && s.en && !yasakMi(s.en))
     .slice(0, adet)

@@ -1,6 +1,5 @@
 import { TAKIM_FIYAT } from '@/lib/takim-liste';
 import { setVideoHazirla, setVideoIste } from '@/lib/set-video';
-import { claudeHarcama } from '@/lib/harcama';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -16,13 +15,13 @@ import {
   oauthUploadFileToDrive,
 } from '@/lib/drive-oauth-writer';
 import { generateEtsySeo } from '@/lib/ai-seo';
-import { claudeHatasi } from '@/lib/claude-json';
+import { claudeMetin } from '@/lib/claude-json';
 import { removeBackground } from '@/lib/photoroom';
 import { upscaleToJpeg, buildBaseNameFromTitle } from '@/lib/image-upscaler';
 import { rewritePdfDownloadLink } from '@/lib/pdf-rewrite';
 import { kapakYap } from '@/lib/kapak';
 import { kapakIcinSec } from '@/lib/kapak-sec';
-import { taslakKilitle, taslakSonuc, setHazirla, setDosyalari } from '@/lib/uret';
+import { ayarOku, taslakKilitle, taslakSonuc, setHazirla, setDosyalari } from '@/lib/uret';
 import { hareketYazi } from '@/lib/hareket';
 import { BONUS_IMAGE_URL, buildAltText } from '@/lib/taslak-tamamla';
 import { siraBaslat } from '@/lib/uret-sira';
@@ -39,7 +38,6 @@ import {
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 
 const PROP_CRAFT = 47626759760;
 const PROP_OCCASION = 46803063641;
@@ -133,36 +131,13 @@ async function describeImageBuffer(buf: Buffer): Promise<string> {
     .toBuffer();
   const b64 = small.toString('base64');
 
-  const res = await fetch(ANTHROPIC_API, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY || '',
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 200,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
-            { type: 'text', text: 'Describe this clipart design in one short phrase. Name the exact subject, the art style, and main colors. Max 15 words. Be specific about the subject.' },
-          ],
-        },
-      ],
-    }),
+  const t = await claudeMetin({
+    icerik: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+      { type: 'text', text: 'Describe this clipart design in one short phrase. Name the exact subject, the art style, and main colors. Max 15 words. Be specific about the subject.' },
+    ],
+    maxTokens: 200, efor: 'low', is: 'Resme bakma',
   });
-  const data = await res.json();
-  await claudeHarcama('Resme bakma', data);
-  if (!res.ok) {
-    throw new Error(claudeHatasi(data));
-  }
-  let t = '';
-  for (const b of data.content || []) {
-    if (b.type === 'text') t += b.text;
-  }
   return t.trim().slice(0, 150);
 }
 
@@ -482,6 +457,7 @@ export async function POST(req: Request) {
       kelime: uretSet?.kelime || '',
       cins: uretSet?.cins || '',
       takim: uretSet?.takim || '',
+      usta: uretSet ? (await ayarOku()).usta : false,
     });
     if (uretSet && uretSet.hareketAdet > 0) {
       // PNG ve JPG onde kalir: hareketli baslikta sonda, etiketlerde bir tane (aciklama basi ai-seo'da yazilir)

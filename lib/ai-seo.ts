@@ -1,5 +1,4 @@
-import { claudeHarcama } from './harcama';
-import { claudeHatasi } from './claude-json';
+import { HIZLI, USTA, claudeJson } from './claude-json';
 import { takimAd, takimBaslik, takimBul, takimEtiket, takimNotu } from './takim-liste';
 import { RUHLAR, basliktanKonu, bayramKelime, etiketKur } from './etiket';
 
@@ -16,6 +15,7 @@ interface SeoInput {
   kelime?: string; // konu bulmadan gelen ana arama kelimesi (dog)
   cins?: string; // dar kelime (dachshund)
   takim?: string; // takim seti: baslik ve ana etiketler koddan gelir
+  usta?: boolean; // yaziyi pahali model yazsin
 }
 
 export interface SeoOutput {
@@ -30,7 +30,6 @@ export interface SeoOutput {
   holiday: string;
 }
 
-const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 
 export const AI_DISCLOSURE_NOTE = [
   '',
@@ -362,41 +361,11 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     'Return JSON now.',
   ].filter((line) => line.length > 0).join('\n');
 
-  const res = await fetch(ANTHROPIC_API, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY || '',
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 2500,
-      system: rules,
-      messages: [{ role: 'user', content: userMsg }],
-    }),
+  const parsed: SeoOutput & { subject?: string; kind?: string; mood?: string } = await claudeJson(userMsg, {
+    system: rules, maxTokens: 2500, anahtar: 'tags', is: 'Başlık, etiket, açıklama', model: input.usta ? USTA : HIZLI, efor: input.usta ? 'low' : 'medium',
+    // Eksik yazi ilana gitmesin: siradaki model yazar
+    dogru: (j) => (!!takim || String(j.title || '').length >= 30) && Array.isArray(j.tags) && j.tags.length >= (isLineArt ? 13 : 6) && String(j.description || '').length >= 500,
   });
-
-  const data = await res.json();
-  await claudeHarcama('Başlık, etiket, açıklama', data);
-  if (!res.ok) {
-    throw new Error(claudeHatasi(data));
-  }
-
-  let text = '';
-  for (const block of data.content || []) {
-    if (block.type === 'text') {
-      text += block.text;
-    }
-  }
-  text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-
-  let parsed: SeoOutput & { subject?: string; kind?: string; mood?: string };
-  try {
-    parsed = JSON.parse(text);
-  } catch (e) {
-    throw new Error('AI invalid JSON: ' + text.slice(0, 300));
-  }
 
   if (typeof parsed.title !== 'string') parsed.title = '';
   if (takim) { parsed.title = takimBaslik(takim, input.fileCount, pngBoost); parsed.mood = 'vintage'; parsed.holiday = takim.bayram || 'none'; parsed.occasion = 'none'; }

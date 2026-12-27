@@ -1,5 +1,5 @@
 import { supabaseAdmin } from './supabase';
-import { claudeJson } from './claude-json';
+import { USTA, claudeJson } from './claude-json';
 import { satirOku, satirYaz, yasakMi } from './uret';
 import { HAZIR, type Model, modelTemizle, sayfaSay } from './paket-model';
 
@@ -52,7 +52,7 @@ export async function arastir(): Promise<void> {
       '{"tur":"tablo","baslik":"","sutun":[2-5 short column names]} | {"tur":"liste","baslik":""} lines | {"tur":"kontrol","baslik":""} checkboxes | {"tur":"not","baslik":""} free writing | {"tur":"alan","baslik":"","satir":[2-6 short field labels, end with * for a five circle rating]} | {"tur":"hafta","baslik":"","satir":[2-9 row labels]} seven day grid, alone in its row | {"tur":"takip","baslik":"","satir":[3-8 labels]} month tracker, alone in its row | {"tur":"takvim","baslik":""} blank month | {"tur":"kareler","baslik":"","adet":10-100} squares to color | {"tur":"cizim"} our art, one per section.\n' +
       'Labels only: no advice, no instructions, no health or money claims.\n' +
       'JSON only: {"bulgular":[{"hazir":"code or empty","ad":"English product name, max 24 letters","tr":"short Turkish name","neden":"one short plain Turkish sentence: what evidence you found, with numbers if the source gives them","kaynak":"https url of the best source","fiyat":"typical price range like 3-10 $","model":null or {"etiketler":[13 Etsy search phrases, max 20 characters each],"bolumler":[]}}]}',
-      { maxTokens: 9000, anahtar: 'bulgular', is: 'Ajanda model araştırması', tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, blocked_domains: ['etsy.com'] }] }
+      { maxTokens: 9000, anahtar: 'bulgular', is: 'Ajanda model araştırması', model: USTA, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, blocked_domains: ['etsy.com'] }] }
     );
     const yeni: Model[] = [], liste: Bulgu[] = [];
     for (const b of (Array.isArray(j.bulgular) ? j.bulgular : []).slice(0, 10)) {

@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
 import sharp from 'sharp';
-import { claudeJson } from './claude-json';
+import { HIZLI, USTA, claudeJson } from './claude-json';
 import { ffmpegYolu } from './video-arac';
 
 // =====================================================================
@@ -408,17 +408,18 @@ export async function hareketYap(png: Buffer, nokta: Nokta): Promise<{ gif: Buff
 }
 
 // ---------------------------------------------------------------- 4) secim ve son kontrol
-const UCUZ = 'claude-haiku-5-5'; // sonnet'in otuzda biri fiyatina
-
-/** En iyi 'kac' resmi secer. Once ucuz model bakar; yeterli goz tutmazsa ana modele sorulur. */
+/** En iyi 'kac' resmi secer. Once ucuz model bakar; yeterli goz tutmazsa yalniz gozu bulunamayanlar usta modele sorulur. */
 export async function hareketSec(resimler: Buffer[], kac: number): Promise<{ i: number; nokta: Nokta }[]> {
   const sirala = (l: ({ nokta: Nokta; puan: number } | null)[]) => l.map((x, i) => ({ i, nokta: x?.nokta as Nokta, puan: x?.puan || 0 })).filter((x) => x.puan > 0).sort((a, b) => b.puan - a.puan || a.i - b.i);
   const gozlu = (l: { nokta: Nokta }[]) => l.filter((x) => x.nokta.goz.length).length;
-  let en = await noktalariBul(resimler, UCUZ).then(sirala).catch((e) => { console.error('[hareket] ucuz model', e); return [] as ReturnType<typeof sirala>; });
+  const ilk = await noktalariBul(resimler, HIZLI).catch((e) => { console.error('[hareket] ucuz model', e); return resimler.map(() => null) as Awaited<ReturnType<typeof noktalariBul>>; });
+  let en = sirala(ilk);
   const hedef = Math.min(kac, Math.ceil(resimler.length * 0.6));
   if (gozlu(en) < hedef) {
-    const s = sirala(await noktalariBul(resimler));
-    if (gozlu(s) >= gozlu(en)) en = s;
+    const eksik = ilk.map((_, i) => i).filter((i) => !ilk[i]?.nokta.goz.length);
+    const usta = await noktalariBul(eksik.map((i) => resimler[i]), USTA);
+    eksik.forEach((i, k) => { if (usta[k]?.nokta.goz.length || !ilk[i]) ilk[i] = usta[k]; });
+    en = sirala(ilk);
   }
   return en.slice(0, kac).map(({ i, nokta }) => ({ i, nokta }));
 }

@@ -1,4 +1,4 @@
-import { claudeHarcama } from '@/lib/harcama';
+import { USTA, claudeJson } from '@/lib/claude-json';
 import { NextResponse } from 'next/server';
 import { getEtsyApiKeyHeader, getEtsyShopId } from '@/lib/etsy-auth';
 
@@ -6,7 +6,6 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 const ETSY_API = 'https://api.etsy.com/v3/application';
-const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 const ADMIN_PASSWORD = 'Kuzey2391';
 
 type Review = {
@@ -81,47 +80,13 @@ async function generateReplies(reviews: Review[]): Promise<string[]> {
     })
     .join('\n');
 
-  const res = await fetch(ANTHROPIC_API, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY || '',
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 3000,
-      system: TONE_GUIDE,
-      messages: [
-        {
-          role: 'user',
-          content:
-            'Write a reply for each review below.\n\n' + list +
-            '\n\nOutput ONLY a JSON array of strings, one reply per review, same order. No markdown, no preamble.',
-        },
-      ],
-    }),
-  });
-
-  const data = await res.json();
-  await claudeHarcama('Yorum cevabı', data);
-  if (!res.ok) {
-    throw new Error('Claude hatasi: ' + JSON.stringify(data).slice(0, 250));
-  }
-
-  let text = '';
-  for (const b of data.content || []) {
-    if (b.type === 'text') text += b.text;
-  }
-  text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-
-  try {
-    const arr = JSON.parse(text);
-    if (!Array.isArray(arr)) throw new Error('dizi degil');
-    return arr.map((x: any) => String(x));
-  } catch (e) {
-    throw new Error('Claude gecersiz JSON dondu: ' + text.slice(0, 250));
-  }
+  // Musteriye gidecek yazi: usta model yazar
+  const j = await claudeJson(
+    'Write a reply for each review below.\n\n' + list + '\n\nJSON only: {"replies":["one reply per review, same order"]}. No markdown, no preamble.',
+    { system: TONE_GUIDE, maxTokens: 3000, anahtar: 'replies', is: 'Yorum cevabı', model: USTA, efor: 'low', dogru: (x) => Array.isArray(x.replies) && x.replies.length === reviews.length }
+  );
+  if (!Array.isArray(j.replies)) throw new Error('Cevaplar okunamadi, tekrar dene');
+  return j.replies.map((x: any) => String(x));
 }
 
 export async function POST(req: Request) {

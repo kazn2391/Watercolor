@@ -1,8 +1,7 @@
-import { claudeHarcama } from './harcama';
+import { USTA, claudeJson } from './claude-json';
 
 import { ListingDetails, ListingStats } from './etsy-fetch';
 
-const ANTHROPIC_API = 'https://api.anthropic.com/v1/messages';
 
 export type DiagnosisCategory =
   | 'A_HIGH_VIEWS_LOW_SALES'
@@ -203,43 +202,10 @@ export async function generateOptimizedSeo(
     'Return JSON now.',
   ].filter((l) => l.length > 0).join('\n');
 
-  const res = await fetch(ANTHROPIC_API, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY || '',
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 2500,
-      messages: [{ role: 'user', content: rules }],
-    }),
+  const parsed: { newTitle: string; newTags: string[]; newDescription: string; recommendation: string } = await claudeJson(rules, {
+    maxTokens: 2500, anahtar: 'newTitle', is: 'Listing Doctor', model: USTA,
+    dogru: (x) => typeof x.newTitle === 'string' && Array.isArray(x.newTags) && typeof x.newDescription === 'string',
   });
-
-  const data = await res.json();
-  await claudeHarcama('Listing Doctor', data);
-  if (!res.ok) {
-    throw new Error('AI Doctor failed: ' + JSON.stringify(data).slice(0, 300));
-  }
-
-  let text = '';
-  for (const block of data.content || []) {
-    if (block.type === 'text') text += block.text;
-  }
-  text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-
-  let parsed: {
-    newTitle: string;
-    newTags: string[];
-    newDescription: string;
-    recommendation: string;
-  };
-  try {
-    parsed = JSON.parse(text);
-  } catch (e) {
-    throw new Error('AI Doctor invalid JSON: ' + text.slice(0, 300));
-  }
 
   // Title hard validation
   if (parsed.newTitle.length > 130) {

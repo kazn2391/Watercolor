@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import sharp from 'sharp';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { supabaseAdmin } from './supabase';
-import { claudeJson } from './claude-json';
+import { USTA, claudeJson } from './claude-json';
 import { harcamaYaz, RESIM_1024 } from './harcama';
 import { downloadDriveFile, extractFolderId, readDriveFolder } from './drive-reader';
 import { getDriveFolderName, serviceKlasorIci } from './drive-writer';
@@ -202,7 +202,7 @@ async function analiz(id: string, p: any): Promise<boolean> {
       'Judge honestly if they suit that. Not suitable: no common theme, unpleasant or adult or violent content, characters that look like a known film, game, toy or brand character, real celebrities, drawings with text in them.\n' +
       'Return JSON only:\n' +
       '{"uygun":true,"neden":"short Turkish reason if not suitable, else empty","telif":false,"tema":"2 or 3 English words, max 20 letters, like Mushroom Kittens","konu":"one English sentence: who or what is shown, style, props","secim":[8 or 9 numbers, best first: clean, complete, charming, clearly different from each other; number one should be the strongest cover picture, a group if there is one],"kusurlu":[numbers with extra limbs, broken faces, cut off parts or text],"renk1":"#hex main accent color taken from the art, strong and rather dark","renk2":"#hex second accent, clearly different hue, rather dark","motifler":["3 tiny props that fit the theme and appear in or near the art, for example: a single ripe strawberry with leaf"],"sozler":["5 original short lowercase bookmark lines, 2 to 4 words, about reading or coziness, fitting the theme, no famous quotes, no song or book titles"]}' },
-  ], { maxTokens: 1500, anahtar: 'tema', is: 'Ajanda cizim secimi' });
+  ], { maxTokens: 1500, anahtar: 'tema', is: 'Ajanda cizim secimi', model: USTA, efor: 'low' });
 
   const kus = new Set((Array.isArray(j.kusurlu) ? j.kusurlu : []).map(Number));
   const izinli = new Set(uygunNo.map((i) => adaylar[i].no));

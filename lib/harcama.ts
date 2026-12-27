@@ -4,9 +4,12 @@ import { supabaseAdmin } from './supabase';
 // Claude: gercek token sayisindan hesaplanir. fal.ai: liste fiyatindan tahmin.
 export type Servis = 'claude' | 'fal';
 
-// claude-sonnet-4-6: 1 milyon token icin 3$ girdi, 15$ cikti; web aramasi 1000'de 10$
-const GIRDI = 3 / 1e6;
-const CIKTI = 15 / 1e6;
+// Model fiyatlari, 1 milyon token icin [girdi, cikti, onbellekten okuma]; web aramasi 1000'de 10$
+const FIYAT: [RegExp, number, number, number][] = [
+  [/haiku-5-5/, 0.1, 0.5, 0.01],
+  [/sonnet-5-6/, 2, 10, 0.1],
+  [/./, 3, 15, 0.3], // claude-sonnet-4-6
+];
 const ARAMA = 0.01;
 // Z-Image Turbo megapiksel basina 0.005$; BiRefNet saniyede 0.0008$
 export const RESIM_1024 = 0.005 * 1.048576;
@@ -30,11 +33,10 @@ export async function harcamaYaz(servis: Servis, is: string, usd: number, adet: 
 export async function claudeHarcama(is: string, data: any): Promise<void> {
   const u = data && data.usage;
   if (!u) return;
-  const girdi = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
+  const [, g, c, o] = FIYAT.find((x) => x[0].test(String(data.model || 'x')))!;
   const arama = (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
-  // claude-haiku-5-5: 1 milyon token icin 0,10$ girdi, 0,50$ cikti
-  const k = /haiku-5/.test(String(data.model || '')) ? 1 / 30 : 1;
-  await harcamaYaz('claude', is, (girdi * GIRDI + (u.output_tokens || 0) * CIKTI) * k + arama * ARAMA);
+  const token = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25) * g + (u.cache_read_input_tokens || 0) * o + (u.output_tokens || 0) * c;
+  await harcamaYaz('claude', is, token / 1e6 + arama * ARAMA);
 }
 
 interface Satir { zaman: number; servis: Servis; is: string; usd: number; adet: number }

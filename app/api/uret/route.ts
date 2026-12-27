@@ -204,7 +204,7 @@ export async function POST(req: Request) {
 
       case 'ayar': {
         const yama: any = {};
-        for (const a of ['otomatik', 'otoTaslak', 'png', 'upscale', 'hareketli', 'denemeOnay'] as const) if (typeof g[a] === 'boolean') yama[a] = g[a];
+        for (const a of ['otomatik', 'otoTaslak', 'png', 'upscale', 'hareketli', 'usta', 'denemeOnay'] as const) if (typeof g[a] === 'boolean') yama[a] = g[a];
         if ([0, 1, 2, 4, 6].includes(g.gunSinir)) yama.gunSinir = g.gunSinir;
         if (g.sonrakiNo === null || (Number.isInteger(g.sonrakiNo) && g.sonrakiNo > 0)) yama.sonrakiNo = g.sonrakiNo;
         return NextResponse.json({ ayar: await ayarYaz(yama) });
