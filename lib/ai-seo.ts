@@ -334,7 +334,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
       ? '2. Identify the VIBE/STYLE (one word: minimalist, sketchy, fine line, bold line, boho, mystical, delicate, whimsical, gothic, folk)'
       : '2. Choose the VIBE (= mood) using the VIBE SELECTION decision guide. Animals with comic faces or doing human activities = FUNNY.',
     !isLineArt && input.kelime ? 'MAIN SEARCH WORD chosen from search data: "' + input.kelime + '". Use it as "subject" and in title Slot 1.' + (input.cins ? ' The set shows one kind: "' + input.cins + '". Use it as "kind"; Slot 1 names both when they differ, for example "30 Dachshund Dog Clipart".' : '') : '',
-    takim ? 'THIS SET IS ONE MATCHING FAMILY called "' + takimAd(takim) + '": dressed ' + takim.cogul + ' standing upright, one per picture, same colors (' + takim.palet + '), made to be printed, cut out and glued like paper dolls. mood = vintage. It is NOT seasonal: holiday none, occasion none. The system writes the title. In the description call them "paper dolls" 2-3 times, name the family once, mention junk journals and fussy cutting. Do not promise printable sheets, backgrounds, spare clothes or printed items. The 8 tag phrases: what these characters wear, hold or do, for example "baker dog png", "vintage animals".' : '',
+    takim ? 'THIS SET IS ONE MATCHING FAMILY called "' + takimAd(takim) + '": dressed ' + takim.cogul + ' standing upright, one per picture, same colors (' + takim.palet + '), made to be printed, cut out and glued like paper dolls. mood = vintage. ' + (takim.bayram ? 'It is seasonal: holiday ' + takim.bayram + '.' : 'It is NOT seasonal: holiday none.') + ' Occasion none. The system writes the title. In the description call them "paper dolls" 2-3 times, name the family once, mention junk journals and fussy cutting. Do not promise printable sheets, backgrounds, spare clothes or printed items. The 8 tag phrases: what these characters wear, hold or do, for example "baker dog png", "vintage animals".' : '',
     '3. Check if this is SEASONAL (christmas, halloween, easter, valentine, thanksgiving, birthday, wedding). If yes, the theme word goes in Slot 1 of the title.',
     '4. Hit ALL 4 buyer personas with different keyword angles',
     '5. Follow ALL the title and tag rules with ZERO compromise',
@@ -399,7 +399,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   }
 
   if (typeof parsed.title !== 'string') parsed.title = '';
-  if (takim) { parsed.title = takimBaslik(takim, input.fileCount, pngBoost); parsed.mood = 'vintage'; parsed.holiday = 'none'; parsed.occasion = 'none'; }
+  if (takim) { parsed.title = takimBaslik(takim, input.fileCount, pngBoost); parsed.mood = 'vintage'; parsed.holiday = takim.bayram || 'none'; parsed.occasion = 'none'; }
 
   // Yasakli iddia temizligi - AI disclosure ile celisen el yapimi iddialari
   // Etsy Ekim 2026 politikasi: AI isini el yapimi gibi gostermek ihlal

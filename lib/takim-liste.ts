@@ -17,6 +17,9 @@ export interface Takim {
   dunya: string; // ne yaparlar, ne tasirlar
   palet: string; // kiyafet renkleri, butun sette ayni
   renk: [string, string, string]; // defter gorselindeki iki kagit ve bant
+  baslik2?: string; // basligin ikinci bolumu, ayni hayvandan ikinci takim ayni basligi almasin
+  etiket?: string; // sete ozel ek etiket
+  bayram?: string; // Etsy'deki gun adi
 }
 
 export const TAKIMLAR: Takim[] = [
@@ -28,6 +31,12 @@ export const TAKIMLAR: Takim[] = [
   { id: 'tilki', tr: 'Tilki', satir1: 'WINTER LANE FOXES', kelime: 'fox', cogul: 'foxes', kim: 'foxes with different fur (red fox, silver fox, white arctic fox, dark cross fox, tiny fennec)', dunya: 'neighbours on a snowy lane in cosy winter clothes: ice skates, lanterns, firewood, hot cocoa, knitting, sledges, old books; no Christmas items', palet: 'pine green, cranberry red, ochre, cream and chocolate brown', renk: ['#4b6656', '#8e3a41', '#d0a04c'] },
   { id: 'fare', tr: 'Fare', satir1: 'LIBRARY MICE', kelime: 'mouse', cogul: 'mice', kim: 'mice with different fur and huge ears (grey, brown, white, spotted, tiny field mouse)', dunya: 'readers and workers of an old library: stacks of blank books, candles, quills, ladders, spectacles, satchels, keys, globes', palet: 'deep teal, oxblood red, old gold, parchment and walnut brown', renk: ['#3f6a6c', '#7b3336', '#c9a45a'] },
   { id: 'ayi', tr: 'Ayı', satir1: 'CABIN ROAD BEARS', kelime: 'bear', cogul: 'bears', kim: 'bears with different fur (brown, black, honey coloured, polar, grizzly, small cub)', dunya: 'people living near a forest road: fishing, honey pots, axes for firewood, camping kettles, accordions, patchwork blankets, berry pails', palet: 'brick red, denim blue, honey yellow, oatmeal and dark brown', renk: ['#53708a', '#97493c', '#dcae55'] },
+  // Junk journal alicilarinin sevdigi temalar (komik nineler, cay, sirk, peri, eski konak, Paskalya), bizim hayvanlarimizla
+  { id: 'nine', tr: 'Nine kediler', satir1: 'GRANDMA CATS', kelime: 'cat', cogul: 'cats', kim: 'funny old grandmother cats with clearly different fur (tabby, grey longhair, black, ginger, white, calico, siamese)', dunya: 'cheerful grandmothers, all ladies: knitting, baking pies, curlers in the fur, big handbags, reading glasses, slippers, rolling pins, flower pots, tea cups', palet: 'lavender, raspberry pink, moss green, cream and warm grey', renk: ['#857a9e', '#a8506b', '#9aa66a'], baslik2: 'Funny Watercolor Grandma Cats', etiket: 'grandma cat' },
+  { id: 'sirk', tr: 'Sirk', satir1: 'LITTLE BIG TOP', kelime: 'circus', cogul: 'animals', kim: 'different animals (bear, elephant, lion, monkey, seal, rabbit, poodle, mouse, giraffe, goat), each kind clearly recognisable', dunya: 'performers of an old travelling circus: ringmaster, juggler, tightrope walker with parasol, strongman, magician, drummer, ticket seller, acrobat; happy and free, no cages, no whips', palet: 'faded red, dusty teal, old gold, cream and dark brown', renk: ['#4f7a7a', '#a8453f', '#d6aa4e'], baslik2: 'Vintage Watercolor Circus Animals', etiket: 'circus animals' },
+  { id: 'peri', tr: 'Peri fareler', satir1: 'MEADOW FAIRIES', kelime: 'fairy', cogul: 'mice', kim: 'tiny mice with different fur (grey, brown, white, spotted, golden) with small transparent insect wings', dunya: 'fairies of a flower meadow: petal skirts, acorn hats, dandelion parasols, lantern flowers, berry baskets, leaf capes, tiny watering cans, mushroom stools under the arm', palet: 'moss green, poppy red, violet blue, cream and honey', renk: ['#7f9463', '#b0503f', '#7d7fae'], baslik2: 'Vintage Watercolor Fairy Mice', etiket: 'fairy mouse' },
+  { id: 'konak', tr: 'Konak kedileri', satir1: 'MANOR HOUSE CATS', kelime: 'cat', cogul: 'cats', kim: 'elegant cats with clearly different fur (persian, black, tabby, white, siamese, tuxedo, russian blue)', dunya: 'lords, ladies and servants of a Victorian manor: ruffled collars, brocade gowns, top hats, monocles, fans, candlesticks, silver trays, walking canes, hand mirrors', palet: 'deep emerald, wine red, antique gold, ivory and black', renk: ['#2f5d50', '#6e2c3a', '#c6a052'], baslik2: 'Victorian Watercolor Dressed Cats', etiket: 'victorian cat' },
+  { id: 'paskalya', tr: 'Paskalya', satir1: 'EASTER MORNING', kelime: 'easter bunny', cogul: 'bunnies', kim: 'bunnies with different fur and ears (lop eared, white, brown, grey, spotted, long haired)', dunya: 'families on Easter morning in their best spring clothes: baskets of painted eggs, tulips, bonnets, ribbons, paint brushes, a chick in the arm, carrot bunches; no crosses', palet: 'duck egg blue, soft coral, butter yellow, cream and leaf green', renk: ['#8fb0ae', '#d08a78', '#e3c56f'], bayram: 'Easter' },
 ];
 export const takimBul = (id: any): Takim | undefined => TAKIMLAR.find((x) => x.id === id);
 
@@ -36,8 +45,8 @@ const buyuk = (x: string) => x.replace(/(^| )[a-z]/g, (y) => y.toUpperCase());
 export const takimAd = (t: Takim) => buyuk(t.satir1.toLowerCase());
 /** Baslik koddan: en cok aranan "paper dolls" onde, sayi hep dogru. */
 export const takimBaslik = (t: Takim, adet: number, png: boolean) =>
-  adet + ' ' + buyuk(t.kelime) + ' Paper Dolls Clipart ' + (png ? 'PNG' : 'Printable') + ' | Vintage Watercolor Dressed ' + buyuk(t.cogul) + ' | Junk Journal';
-export const takimEtiket = (t: Takim) => ['paper dolls', t.kelime + ' paper doll', 'fussy cut'];
+  adet + ' ' + buyuk(t.kelime) + ' Paper Dolls Clipart ' + (png ? 'PNG' : 'Printable') + ' | ' + (t.baslik2 || 'Vintage Watercolor Dressed ' + buyuk(t.cogul)) + ' | Junk Journal';
+export const takimEtiket = (t: Takim) => ['paper dolls', t.kelime + ' paper doll', ...(t.etiket ? [t.etiket] : []), 'fussy cut'];
 export const takimNotu = (t: Takim) =>
   'HOW TO USE THEM AS PAPER DOLLS:\nPrint the characters on paper or cardstock at any size you like, cut around them and glue them into journals, cards, tags or scrapbook pages. All ' + takimAd(t) + ' characters share the same colors, so they look like one family on a page.\n\nThe journal and craft table pictures are digital mockups made to show an idea. No printed or cut item is included.';
 
@@ -50,7 +59,7 @@ export const takimPrompt = (t: Takim, karakter: string) =>
 export const takimSoru = (t: Takim, adet: number) =>
   'Write ' + adet + ' different characters for one matching clipart set called "' + takimAd(t) + '".\nWho: ' + t.kim + '.\nTheir world: ' + t.dunya + '.\n' +
   'Every character stands alone, upright, full body, dressed in complete charming old-fashioned clothes, and holds or carries ONE simple object. All clothes use only these colors: ' + t.palet + '.\n' +
-  'Each one must differ clearly from the others in kind, outfit, hat or headwear, object and mood. Use each kind at most ' + Math.max(2, Math.ceil(adet / 12)) + ' times. About half are ladies, half gentlemen. Name the color of each garment.\n' +
+  'Each one must differ clearly from the others in kind, outfit, hat or headwear, object and mood. Spread the kinds evenly, never the same kind twice in a row. ' + (t.id === 'nine' ? '' : 'About half are ladies, half gentlemen. ') + 'Name the color of each garment.\n' +
   'Each "en" is ONE noun phrase of max 40 words that starts with the animal, for example: "dachshund dog wearing a mustard yellow tweed coat with brown buttons, a burgundy knitted scarf, a forest green flat cap and small brown lace-up boots, holding a paper bag of fresh bread".\n' +
   'No second character, no background, no furniture, nothing written on any object. No weapons, alcohol, tobacco, religious or political items. No trademarks, no known characters, no costumes of known characters.\n' +
   'JSON only: {"karakter":"","sahneler":[{"tr":"short Turkish title","en":"English phrase"}]}';
