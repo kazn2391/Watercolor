@@ -4,10 +4,12 @@ import { getEtsyApiKeyHeader, getEtsyShopId, withEtsyTokenRetry } from './etsy-a
 import { createDraftListing, findTaxonomyIdForMode, uploadListingFile, uploadListingImage, uploadListingVideo } from './etsy-listing';
 import { API, cevap, ilanOku } from './kapak-yenile';
 import { bundleVideoHazirla } from './bundle-video';
+import { ANA_ADLAR, anaResimler } from './bundle-ana';
 import { grupAdi, gruplar, NASIL, resimHazirla } from './bundle-resim';
 import { rewritePdfDownloadLink } from './pdf-rewrite';
 import { AI_DISCLOSURE_NOTE } from './ai-seo';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
+import { oauthDeleteFile, oauthDosyaIndir, oauthKlasorAc, oauthUploadFileToDrive } from './drive-oauth-writer';
 import { DriveKlasor, getDriveFolderParent, serviceDosyaIndir, serviceHerkeseAc, serviceIcerik, serviceKisayolAc, serviceKisayollar, serviceKlasorAc, serviceKlasorler } from './drive-writer';
 import { adetBul, araMi, Bundle, bundleAciklama, bundleBul, BUNDLELAR, Kaynak, kisayolAdi, Plan, planla } from './bundle-liste';
 
@@ -80,7 +82,7 @@ export async function bundleListesi() {
         gruplar: p.gruplar.map((g) => ({ ad: g.ad, set: g.setler.length })),
         klasorId: r.klasorId || '', dizili: r.dizili || 0, tamam: !!r.tamam, hata: x?.error || '', mesgul: x?.status === 'mesgul',
         listingId: r.listingId || 0, resim: r.resim || 0, taslakTamam: !!r.taslakTamam, ek: (r.ek || []).length, video: !!r.video,
-        resimHazir: a.klasorler.some((q) => q.name.trim() === b.ad && q.parents.some((y) => resimKok.includes(y))),
+        ana: (r.ana || []).length > 0, resimHazir: (r.ana || []).length > 0 || a.klasorler.some((q) => q.name.trim() === b.ad && q.parents.some((y) => resimKok.includes(y))),
       };
     }),
   };
@@ -211,7 +213,9 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
 
     const kok = a.klasorler.filter((x) => x.name.trim() === RESIM_AD).map((x) => x.id);
     const rk = a.klasorler.find((x) => x.name.trim() === b.ad && x.parents.some((y) => kok.includes(y)));
-    const resim = rk ? (await serviceIcerik(rk.id)).filter((x) => x.mimeType.startsWith('image/')).slice(0, 20) : [];
+    // Sistemin yaptigi resimler numarasiyla, elle konanlar klasorden okunur
+    const ana: string[] = r.ana || [], indir = ana.length ? oauthDosyaIndir : serviceDosyaIndir;
+    const resim = ana.length ? ana.map((x) => ({ id: x })) : rk ? (await serviceIcerik(rk.id)).filter((x) => x.mimeType.startsWith('image/')).slice(0, 20) : [];
     if (!resim.length) throw new Error('Bu paketin resimleri daha hazır değil');
 
     const { data } = await supabaseAdmin().from('etsy_settings').select('pdf_template_b64').eq('id', 1).single();
@@ -226,7 +230,7 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
     }
     for (let i = r.resim || 0; i < resim.length; i++) {
       if (Date.now() - bas > sureMs) return { devam: true, yazi: r.resim + '/' + resim.length + ' resim', listingId: r.listingId };
-      const v = await serviceDosyaIndir(resim[i].id);
+      const v = await indir(resim[i].id);
       await sharp(v).metadata();
       await uploadListingImage(r.listingId, v, i + 1, (b.baslik.split('|')[0].trim() + ', ' + b.etiket[i % b.etiket.length]).slice(0, 250), 'shop1');
       r.resim = i + 1;
@@ -238,7 +242,7 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
       r.videoDenendi = true;
       await satirYaz(satirId(id), 'mesgul', r);
       try {
-        await uploadListingVideo(r.listingId, await bundleVideoHazirla(b, r.klasorId, await serviceDosyaIndir(resim[0].id), 1), b.id + '-bundle.mp4', 'shop1');
+        await uploadListingVideo(r.listingId, await bundleVideoHazirla(b, r.klasorId, await indir(resim[0].id), 1), b.id + '-bundle.mp4', 'shop1');
         r.video = true;
       } catch (e) { console.error('[bundle] video', id, e); }
     }
@@ -251,6 +255,63 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
   } finally {
     await satirYaz(satirId(id), 'bos', r, hata);
   }
+}
+
+// ---------------------------------------------------------------- Ana resimler (kapak, icinde, omur boyu, tarzlar)
+// Sunucuda yapilir, telefon kapansa da surer.   bna_<paket>: durum (yapiliyor | hazir | hata) ve kucuk onizlemeler
+const ANA_TAKILDI = 310000;
+const anaSatir = (id: string) => 'bna_' + bundleBul(id).id;
+export interface AnaDurumu { durum: 'yok' | 'yapiliyor' | 'hazir' | 'hata'; tohum: number; hata: string; resimler: string[] }
+
+export async function anaDurumu(id: string): Promise<AnaDurumu> {
+  const x = await satirOku(anaSatir(id)), tohum = x?.result?.tohum || 0;
+  if (!x) return { durum: 'yok', tohum, hata: '', resimler: [] };
+  if (x.status === 'yapiliyor' && Date.now() - new Date(x.updated_at).getTime() > ANA_TAKILDI) return { durum: 'hata', tohum, hata: 'Resimler yarıda kaldı, yeniden bas', resimler: [] };
+  return { durum: x.status, tohum, hata: x.error || '', resimler: x.status === 'hazir' ? x.result?.onizleme || [] : [] };
+}
+
+/** Dort resmi Drive'a koyar. Bundle Images klasorune yazma izni yoksa sistemin kendi klasorunu kullanir. */
+async function anaYukle(ad: string, a: Agac, g: Buffer[]): Promise<string[]> {
+  const kok = a.klasorler.find((x) => x.name.trim() === RESIM_AD), var_ = kok && a.klasorler.find((x) => x.name.trim() === ad && x.parents.includes(kok.id));
+  const koy = async (klasor: string) => { const o: string[] = []; for (let i = 0; i < g.length; i++) o.push(await oauthUploadFileToDrive(klasor, ANA_ADLAR[i], g[i], 'image/jpeg')); return o; };
+  if (kok) {
+    let yeni = '';
+    try { return await koy(var_ ? var_.id : (yeni = await oauthKlasorAc(ad, kok.id))); } catch (e) {
+      console.error('[bundle-ana] Bundle Images yazilamadi', e);
+      if (yeni) await oauthDeleteFile(yeni).catch(() => {});
+    }
+  }
+  const { ayarOku } = await import('./uret');
+  const yedek = 'Bundle Images - ' + ad, ust = (await ayarOku()).kokId;
+  return koy(await oauthKlasorAc(yedek, ust || undefined).catch((e) => { if (!ust) throw e; return oauthKlasorAc(yedek); }));
+}
+
+/** Yapimi baslatir. is: arka planda bitecek is (yoksa zaten yapiliyor). */
+export async function anaBaslat(id: string): Promise<{ durum: AnaDurumu; is?: Promise<void> }> {
+  const b = bundleBul(id), r = await paketSatiri(id);
+  if (r.listingId) throw new Error('Bu paketin taslağı açılmış. Resimleri değiştirmek için önce "Taslağı sildim"e bas.');
+  const d = await anaDurumu(id);
+  if (d.durum === 'yapiliyor') return { durum: d };
+  const tohum = d.tohum + 1;
+  await satirYaz(anaSatir(id), 'yapiliyor', { tohum });
+  const is = (async () => {
+    try {
+      const a = await agacOku(), g = await anaResimler(b, planla(b, a.setler), r.klasorId, tohum);
+      const onizleme = await Promise.all(g.map(async (x) => 'data:image/jpeg;base64,' + (await sharp(x).resize(640, 640).jpeg({ quality: 74 }).toBuffer()).toString('base64')));
+      const yeni = await anaYukle(b.ad, a, g);
+      let s: any = null;
+      for (let n = 0; !s; n++) { try { s = await kilitle(id); } catch (e) { if (n >= 8) throw e; await bekle(3000); } }
+      const eski: string[] = s.ana || [];
+      if (!s.listingId) s.ana = yeni;
+      await satirYaz(satirId(b.id), 'bos', s);
+      for (const x of s.listingId ? yeni : eski) await oauthDeleteFile(x).catch(() => {});
+      await satirYaz(anaSatir(id), 'hazir', { tohum, onizleme });
+    } catch (e: any) {
+      console.error('[bundle-ana]', id, e);
+      await satirYaz(anaSatir(id), 'hata', { tohum }, String(e.message || e).slice(0, 250));
+    }
+  })();
+  return { durum: { durum: 'yapiliyor', tohum, hata: '', resimler: [] }, is };
 }
 
 // ---------------------------------------------------------------- Alt klasor resimleri

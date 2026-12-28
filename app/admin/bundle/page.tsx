@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gonder, istek } from './istek';
+import Ana from './ana';
 import Resimler from './resimler';
 import Video from './video';
 
@@ -91,9 +92,8 @@ export default function BundleSayfasi() {
               {k.klasorId && <a href={'https://drive.google.com/drive/folders/' + k.klasorId} target="_blank" rel="noopener noreferrer" style={dugme('#eee', '#222')}>Müşteri gibi aç</a>}
               {!k.dizili && <button style={{ ...dugme('#eee', '#222'), opacity: is && !benim ? 0.5 : 1 }} disabled={!!is} onClick={() => yap(k, 'dene')}>{is === k.id + 'dene' ? ilerleme : 'Önce 3 setle dene'}</button>}
               {!k.tamam && <button style={{ ...dugme(PEMBE), opacity: is && !benim ? 0.5 : 1 }} disabled={!!is} onClick={() => yap(k, 'diz')}>{is === k.id + 'diz' ? ilerleme : k.dizili ? 'Kalan ' + Math.max(0, k.set - k.dizili) + ' seti diz' : 'Hepsini diz'}</button>}
-              {k.tamam && !k.taslakTamam && (k.resimHazir
-                ? <button style={{ ...dugme(YESIL), opacity: (is && !benim) || !k.yeterli ? 0.5 : 1 }} disabled={!!is || !k.yeterli} onClick={() => yap(k, 'taslak')}>{is === k.id + 'taslak' ? ilerleme : k.listingId ? 'Taslağı tamamla' : 'Etsy taslağı aç ($' + k.fiyat.toFixed(2) + ')'}</button>
-                : <p style={{ fontSize: 14, color: '#666', margin: 0 }}>Resimleri hazırlanınca Etsy düğmesi burada çıkar.</p>)}
+              {k.tamam && !k.taslakTamam && !k.listingId && (k.ana || !k.resimHazir) && <Ana id={k.id} pw={pw} var_={k.ana} kilit={!!is} onBitti={() => oku(pw)} />}
+              {k.tamam && !k.taslakTamam && k.resimHazir && <button style={{ ...dugme(YESIL), opacity: (is && !benim) || !k.yeterli ? 0.5 : 1 }} disabled={!!is || !k.yeterli} onClick={() => yap(k, 'taslak')}>{is === k.id + 'taslak' ? ilerleme : k.listingId ? 'Taslağı tamamla' : 'Etsy taslağı aç ($' + k.fiyat.toFixed(2) + ')'}</button>}
               {k.taslakTamam && <a href={'https://www.etsy.com/your/shops/me/listing-editor/edit/' + k.listingId} target="_blank" rel="noopener noreferrer" style={dugme(YESIL)}>Etsy’de aç</a>}
               {k.taslakTamam && <Video id={k.id} pw={pw} var_={k.video} onBitti={() => oku(pw)} />}
               {k.taslakTamam && <Resimler id={k.id} pw={pw} onBitti={() => oku(pw)} />}
