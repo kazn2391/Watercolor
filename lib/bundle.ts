@@ -40,6 +40,7 @@ export function agacKur(k: DriveKlasor[]): Agac {
   for (const x of k) for (const p of x.parents) cocuk.set(p, [...(cocuk.get(p) || []), x]);
   const setler: Kaynak[] = [];
   for (const x of k) {
+    if (x.name.trim().startsWith(RESIM_AD)) continue; // sistemin ilan resimleri set degildir
     if (x.id === SUZYFLOW || araMi(x.name) || /^\d{3,5}$/.test(x.name.trim())) continue; // yalniz numara: seti henuz bitmemis
     const yol: DriveKlasor[] = [];
     let p = m.get(x.parents[0]), icinde = x.parents[0] === SUZYFLOW;
@@ -261,13 +262,13 @@ export async function bundleTaslak(id: string, sureMs: number): Promise<{ devam:
 // Sunucuda yapilir, telefon kapansa da surer.   bna_<paket>: durum (yapiliyor | hazir | hata) ve kucuk onizlemeler
 const ANA_TAKILDI = 310000;
 const anaSatir = (id: string) => 'bna_' + bundleBul(id).id;
-export interface AnaDurumu { durum: 'yok' | 'yapiliyor' | 'hazir' | 'hata'; tohum: number; hata: string; resimler: string[] }
+export interface AnaDurumu { durum: 'yok' | 'yapiliyor' | 'hazir' | 'hata'; tohum: number; hata: string; adim: string; resimler: string[] }
 
 export async function anaDurumu(id: string): Promise<AnaDurumu> {
-  const x = await satirOku(anaSatir(id)), tohum = x?.result?.tohum || 0;
-  if (!x) return { durum: 'yok', tohum, hata: '', resimler: [] };
-  if (x.status === 'yapiliyor' && Date.now() - new Date(x.updated_at).getTime() > ANA_TAKILDI) return { durum: 'hata', tohum, hata: 'Resimler yarıda kaldı, yeniden bas', resimler: [] };
-  return { durum: x.status, tohum, hata: x.error || '', resimler: x.status === 'hazir' ? x.result?.onizleme || [] : [] };
+  const x = await satirOku(anaSatir(id)), tohum = x?.result?.tohum || 0, adim = x?.result?.adim || '';
+  if (!x) return { durum: 'yok', tohum, hata: '', adim, resimler: [] };
+  if (x.status === 'yapiliyor' && Date.now() - new Date(x.updated_at).getTime() > ANA_TAKILDI) return { durum: 'hata', tohum, hata: 'Resimler yarıda kaldı' + (adim ? ' (' + adim + ')' : '') + ', yeniden bas', adim, resimler: [] };
+  return { durum: x.status, tohum, hata: x.error || '', adim, resimler: x.status === 'hazir' ? x.result?.onizleme || [] : [] };
 }
 
 /** Dort resmi Drive'a koyar. Bundle Images klasorune yazma izni yoksa sistemin kendi klasorunu kullanir. */
@@ -294,9 +295,13 @@ export async function anaBaslat(id: string): Promise<{ durum: AnaDurumu; is?: Pr
   if (d.durum === 'yapiliyor') return { durum: d };
   const tohum = d.tohum + 1;
   await satirYaz(anaSatir(id), 'yapiliyor', { tohum });
+  let yer = '';
+  const adim = async (t: string) => { yer = t; await satirYaz(anaSatir(id), 'yapiliyor', { tohum, adim: t }); };
   const is = (async () => {
     try {
-      const a = await agacOku(), g = await anaResimler(b, planla(b, a.setler), r.klasorId, tohum);
+      await adim('Drive okunuyor');
+      const a = await agacOku(), g = await anaResimler(b, planla(b, a.setler), r.klasorId, tohum, adim);
+      await adim('Drive’a konuyor');
       const onizleme = await Promise.all(g.map(async (x) => 'data:image/jpeg;base64,' + (await sharp(x).resize(640, 640).jpeg({ quality: 74 }).toBuffer()).toString('base64')));
       const yeni = await anaYukle(b.ad, a, g);
       let s: any = null;
@@ -308,10 +313,10 @@ export async function anaBaslat(id: string): Promise<{ durum: AnaDurumu; is?: Pr
       await satirYaz(anaSatir(id), 'hazir', { tohum, onizleme });
     } catch (e: any) {
       console.error('[bundle-ana]', id, e);
-      await satirYaz(anaSatir(id), 'hata', { tohum }, String(e.message || e).slice(0, 250));
+      await satirYaz(anaSatir(id), 'hata', { tohum, adim: yer }, (yer ? yer + ': ' : '') + String(e.message || e).slice(0, 220));
     }
   })();
-  return { durum: { durum: 'yapiliyor', tohum, hata: '', resimler: [] }, is };
+  return { durum: { durum: 'yapiliyor', tohum, hata: '', adim: '', resimler: [] }, is };
 }
 
 // ---------------------------------------------------------------- Alt klasor resimleri

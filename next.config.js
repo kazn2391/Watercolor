@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  env: { SURUM: (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 12) },
   images: {
     // Resimler dogrudan Etsy'nin hazir boylarindan gelir (Vercel kotasi harcanmaz)
     loader: 'custom',

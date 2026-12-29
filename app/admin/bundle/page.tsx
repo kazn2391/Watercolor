@@ -33,6 +33,17 @@ export default function BundleSayfasi() {
     } catch (e) { setMesaj('Bağlantı yok, sayfayı yenile'); }
   }, []);
   useEffect(() => { if (pw) oku(pw); }, [pw, oku]);
+  // Telefonda acik kalan eski sayfa: geri donunce yeni surum varsa kendini yeniler (is surerken degil)
+  const mesgul = useRef(false);
+  mesgul.current = !!is;
+  useEffect(() => {
+    const bak = async () => {
+      if (document.visibilityState !== 'visible' || mesgul.current) return;
+      try { const v = await (await fetch('/api/surum', { cache: 'no-store' })).json(); if (v.surum && process.env.SURUM && v.surum !== process.env.SURUM && !mesgul.current) window.location.reload(); } catch (e) {}
+    };
+    document.addEventListener('visibilitychange', bak);
+    return () => document.removeEventListener('visibilitychange', bak);
+  }, []);
 
   async function yap(k: any, ne: 'dene' | 'diz' | 'taslak' | 'unut') {
     if (is) return;

@@ -30,10 +30,14 @@ async function kenarda(k: Buffer): Promise<{ yan: boolean; alt: boolean }> {
 /** Her alt klasorden birkac cizim. */
 export async function adaylar(klasorId: string, tohum: number): Promise<Aday[]> {
   const g = await gruplar(klasorId), kac = Math.min(6, Math.max(3, Math.ceil(30 / Math.max(1, g.length)))), o: Aday[][] = [];
-  for (let i = 0; i < g.length; i += 3) {
-    o.push(...(await Promise.all(g.slice(i, i + 3).map(async (x) => {
-      const l = await sec(await serviceKisayollar(x.id), kac, 'ana' + x.id + tohum);
-      return Promise.all(l.map(async (y) => ({ ...y, grup: x.ad, beyaz: await zeminTemiz(y.k), ...(await kenarda(y.k)) })));
+  const bas = Date.now();
+  for (let i = 0; i < g.length; i += 2) {
+    // Drive yavassa kalan klasorlerden daha az cizim alinir: is sunucu suresine sigar
+    const n = Date.now() - bas > 60000 ? 1 : kac;
+    o.push(...(await Promise.all(g.slice(i, i + 2).map(async (x) => {
+      const l = await sec(await serviceKisayollar(x.id), n, 'ana' + x.id + tohum), c: Aday[] = [];
+      for (const y of l) c.push({ ...y, grup: x.ad, beyaz: await zeminTemiz(y.k), ...(await kenarda(y.k)) });
+      return c;
     }))));
   }
   return o.flat();
@@ -55,15 +59,16 @@ export async function anaSec(b: Bundle, a: Aday[]): Promise<Secim> {
       p.push({ input: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="' + h + '">' + no + '</svg>'), left: 0, top: 0 });
       levha.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await sharp({ create: { width: 1920, height: h, channels: 3, background: '#e9e4f5' } }).composite(p).jpeg({ quality: 86 }).toBuffer()).toString('base64') } });
     }
-    j = await claudeJson([...levha, { type: 'text', text:
+    // Bir dakikada cevap gelmezse beklenmez, kod secer
+    j = await Promise.race([new Promise((_, r) => setTimeout(() => r(new Error('Secim gec kaldi')), 60000)), claudeJson([...levha, { type: 'text', text:
       'These numbered drawings come from an Etsy clipart bundle called "' + b.ad + '". The number is above each drawing. Folders:\n' + a.map((x, i) => i + 1 + ': ' + x.grup.replace(/^\d+ - /, '')).join('\n') + '\n\n' +
       'Pick drawings for the listing pictures.\n' +
       '"yildiz": up to 14 numbers, best first, for the main cover. Each is ONE charming, colorful, complete subject on a plain white background, clearly readable when small, fits the bundle theme at first glance, no letters or words, not a pattern, page, frame or sheet of many small items. Make them as different from each other as possible: different subjects, colors and folders.\n' +
       '"kutu": for each folder the ONE number that shows best what the folder name says.\n' +
-      '"tarz": 6 numbers in the most different art styles (ink, soft watercolor, bold color, vintage, folk art, cute), any background.\n' +
+      '"tarz": 6 numbers in the most different art styles (ink, soft watercolor, bold color, vintage, folk art, cute), any background. Each must clearly show the bundle theme and have no letters or writing of any alphabet.\n' +
       '"kotu": every number that must not be used anywhere: a visible watermark or logo, even a faint one, broken or ugly anatomy, half cut subject, blurry, a mockup or advert, readable brand names, or a famous copyrighted character or real celebrity.\n' +
       'JSON only: {"yildiz":[],"kutu":{"folder name":0},"tarz":[],"kotu":[]}' }],
-    { maxTokens: 1200, anahtar: 'yildiz', is: 'Paket resmi seçimi', dogru: (x) => Array.isArray(x.yildiz) && x.yildiz.length >= 6 });
+    { maxTokens: 1200, anahtar: 'yildiz', is: 'Paket resmi seçimi', dogru: (x) => Array.isArray(x.yildiz) && x.yildiz.length >= 6 })]);
   } catch (e) { console.error('[bundle-ana] secim', e); }
   const sayi = (l: any): number[] => [...new Set((Array.isArray(l) ? l : []).map((x: any) => Math.round(Number(x)) - 1).filter((n: number) => n >= 0 && n < a.length))] as number[];
   const kotu = new Set(sayi(j.kotu)), iyi = a.map((_, i) => i).filter((i) => !kotu.has(i));
@@ -162,13 +167,16 @@ async function kes(x: Aday): Promise<Kesik | null> {
 }
 
 /** Dort ana resim, Etsy'deki sirasiyla. */
-export async function anaResimler(b: Bundle, p: Plan, klasorId: string, tohum: number): Promise<Buffer[]> {
+export async function anaResimler(b: Bundle, p: Plan, klasorId: string, tohum: number, adim: (t: string) => Promise<void> = async () => {}): Promise<Buffer[]> {
+  await adim('Çizimler toplanıyor');
   const a = await adaylar(klasorId, tohum);
   if (a.length < 8) throw new Error('Yeterli çizim bulunamadı, yeniden dene');
+  await adim('En güzelleri seçiliyor');
   const s = await anaSec(b, a);
+  await adim('Kapak yapılıyor');
   const K: { k: Kesik; alt: boolean }[] = [];
-  for (let i = 0; i < s.karakter.length && K.length < 9; i += 3) {
-    const l = s.karakter.slice(i, i + 3), r = await Promise.all(l.map((n) => kes(a[n])));
+  for (let i = 0; i < s.karakter.length && K.length < 9; i += 2) {
+    const l = s.karakter.slice(i, i + 2), r = await Promise.all(l.map((n) => kes(a[n])));
     r.forEach((k, n) => { if (k) K.push({ k, alt: a[l[n]].alt }); });
   }
   if (K.length < 4) throw new Error('Kapak için beyaz zeminli yeterli çizim çıkmadı, yeniden dene');

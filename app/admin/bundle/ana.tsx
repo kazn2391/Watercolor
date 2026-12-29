@@ -11,6 +11,7 @@ export default function Ana({ id, pw, var_, kilit, onBitti }: { id: string; pw: 
   const [resim, setResim] = useState<string[]>([]);
   const [buyuk, setBuyuk] = useState(-1);
   const [is, setIs] = useState(false);
+  const [adim, setAdim] = useState('');
   const [mesaj, setMesaj] = useState('');
   const acik = useRef(true), bitti = useRef(onBitti);
   bitti.current = onBitti;
@@ -25,17 +26,17 @@ export default function Ana({ id, pw, var_, kilit, onBitti }: { id: string; pw: 
   /** Resimler bitene kadar durumu sorar, bitince gosterir ve sayfayi tazeler (Etsy dugmesi cikar). */
   const izle = useCallback(async (d: any) => {
     let yapildi = false;
-    while (d.durum === 'yapiliyor' && acik.current) { yapildi = true; setIs(true); await new Promise((o) => setTimeout(o, 4000)); d = await sor('GET'); }
+    while (d.durum === 'yapiliyor' && acik.current) { yapildi = true; setIs(true); setAdim(d.adim || ''); await new Promise((o) => setTimeout(o, 4000)); d = await sor('GET'); }
     if (!acik.current) return;
     if (d.durum === 'hata') setMesaj(d.hata || 'Resimler yapılamadı');
     if (d.durum === 'hazir') { setResim(d.resimler || []); if (yapildi) bitti.current(); }
     setIs(false);
   }, [sor]);
 
-  // Sayfa yeniden acilinca kaldigi yerden: hazirsa gosterir, yapiliyorsa bekler
+  // Hic yapilmamissa basmadan baslar. Sayfa yeniden acilinca kaldigi yerden: hazirsa gosterir, yapiliyorsa bekler
   useEffect(() => {
     acik.current = true;
-    sor('GET').then((d) => { if (d.durum !== 'yok') return izle(d); }).catch(() => setIs(false));
+    sor('GET').then(async (d) => izle(d.durum === 'yok' ? await sor('POST') : d)).catch((e) => { if (acik.current) { setMesaj(e.message); setIs(false); } });
     return () => { acik.current = false; };
   }, [sor, izle]);
 
@@ -57,7 +58,7 @@ export default function Ana({ id, pw, var_, kilit, onBitti }: { id: string; pw: 
         </div>
       )}
       <button style={{ padding: '12px 16px', minHeight: 46, background: ilk ? PEMBE : '#eee', color: ilk ? 'white' : '#222', border: 'none', borderRadius: 10, fontSize: 15, fontWeight: 700, width: '100%', opacity: is || kilit ? 0.7 : 1 }} disabled={is || kilit} onClick={hazirla}>
-        {is ? 'Resimler yapılıyor, 1-2 dakika. Başka uygulamaya geçebilirsin.' : ilk ? 'İlan resimlerini hazırla' : 'Başka çizimlerle yeniden yap'}
+        {is ? 'Resimler yapılıyor, 1-2 dakika. Başka uygulamaya geçebilirsin.' + (adim ? ' (' + adim + ')' : '') : ilk ? 'İlan resimlerini hazırla' : 'Başka çizimlerle yeniden yap'}
       </button>
       {mesaj && <p role="alert" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#b00' }}>{mesaj}</p>}
     </div>
