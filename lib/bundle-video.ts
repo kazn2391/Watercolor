@@ -26,8 +26,30 @@ async function yazi(t: string, boy: number, zemin: string, renk = SIYAH, aci = -
   return parca(svg(kutu(m, B / 2, 20 + b * 0.12, b, zemin, renk, aci).svg, B, H));
 }
 
+export interface Sahne { sure: number; ciz: (t: number) => Promise<Ham> | Ham }
+/** Sahneleri sirayla oynatir, aralarindan pembe-yesil bant gecer. En cok 14,9 saniye. */
+export function oynat(sahneler: Sahne[]): Promise<Buffer> {
+  const bas: number[] = [];
+  let top = 0;
+  for (const s of sahneler) { bas.push(top); top += s.sure; }
+  const renk = (r: string) => [1, 3, 5].map((i) => parseInt(r.slice(i, i + 2), 16));
+  const P = renk(PEMBE), Y = renk(YESIL), GEC = 0.34;
+  return kodla(async (t) => {
+    let i = 0;
+    bas.forEach((b, k) => { if (t >= b) i = k; });
+    const ic = t - bas[i], h = await sahneler[i].ciz(ic);
+    if (!i || ic >= GEC) return h;
+    const o = await sahneler[i - 1].ciz(sahneler[i - 1].sure + ic), x0 = (ic / GEC) * (B + 420) - 120;
+    for (let r = 0; r < B; r++) {
+      const kes = Math.round(x0 - r * 0.12), sat = r * B * 3, e = kis(kes, 0, B);
+      if (e < B) o.copy(h, sat + e * 3, sat + e * 3, sat + B * 3);
+      for (let x = Math.max(0, kes - 110); x < Math.min(B, kes); x++) { const c = x > kes - 55 ? P : Y, k = sat + x * 3; h[k] = c[0]; h[k + 1] = c[1]; h[k + 2] = c[2]; }
+    }
+    return h;
+  }, Math.min(14.9, top));
+}
+
 export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
-  type Sahne = { sure: number; ciz: (t: number) => Promise<Ham> | Ham };
   const sahneler: Sahne[] = [];
   const LILA = '#f3ecff';
   const zemin = (renk: string) => ham(svg('<rect width="1080" height="1080" fill="' + renk + '"/>'));
@@ -150,25 +172,7 @@ export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
     });
   }
 
-  // --- gecis: pembe-yesil bant ekrani siler
-  const bas: number[] = [];
-  let top = 0;
-  for (const s of sahneler) { bas.push(top); top += s.sure; }
-  const renk = (r: string) => [1, 3, 5].map((i) => parseInt(r.slice(i, i + 2), 16));
-  const P = renk(PEMBE), Y = renk(YESIL), GEC = 0.34;
-  return kodla(async (t) => {
-    let i = 0;
-    bas.forEach((b, k) => { if (t >= b) i = k; });
-    const ic = t - bas[i], h = await sahneler[i].ciz(ic);
-    if (!i || ic >= GEC) return h;
-    const o = await sahneler[i - 1].ciz(sahneler[i - 1].sure + ic), x0 = (ic / GEC) * (B + 420) - 120;
-    for (let r = 0; r < B; r++) {
-      const kes = Math.round(x0 - r * 0.12), sat = r * B * 3, e = kis(kes, 0, B);
-      if (e < B) o.copy(h, sat + e * 3, sat + e * 3, sat + B * 3);
-      for (let x = Math.max(0, kes - 110); x < Math.min(B, kes); x++) { const c = x > kes - 55 ? P : Y, k = sat + x * 3; h[k] = c[0]; h[k + 1] = c[1]; h[k + 2] = c[2]; }
-    }
-    return h;
-  }, Math.min(14.9, top));
+  return oynat(sahneler);
 }
 
 /** Paketin klasorunden cizimleri secer (her alt klasorden bir tane) ve videoyu yapar. tohum degisirse cizimler degisir. */

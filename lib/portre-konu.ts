@@ -10,6 +10,7 @@ export interface PortreKonu {
   tr: string; // panelde gorunen ad
   neden: string; // kime, ne zaman
   kapak: [string, string]; // kapaktaki iki satir
+  espri: [string, string]; // videonun acilis cumlesi
   renk: string; // cerceve ve rozet rengi
   koyu: string; // yazi rengi
   cerceve: string; // cizimdeki cerceve (Ingilizce)
@@ -26,7 +27,7 @@ export const YASAK = 'No red and white striped border, no red hearts, no yellow 
 
 export const KONULAR: PortreKonu[] = [
   {
-    id: 'cift', tr: 'Komik çift', neden: 'Sevgililer Günü. Hemen aç.', kapak: ['FUNNY COUPLE', 'PORTRAIT'], renk: '#e8799a', koyu: '#8f2f52',
+    id: 'cift', tr: 'Komik çift', neden: 'Sevgililer Günü. Hemen aç.', kapak: ['FUNNY COUPLE', 'PORTRAIT'], espri: ['STILL LIKE', 'EACH OTHER'], renk: '#e8799a', koyu: '#8f2f52',
     cerceve: 'a thick hand painted pink frame with big mustard yellow scallops',
     sahneler: [
       ['Tek tabak makarna', 'The couple sits squeezed together at a tiny table, sharing one giant plate of spaghetti, pulling the same noodle. Brush lettering at the top: "STUCK WITH YOU". Small lettering at the bottom: "{AD}".'],
@@ -40,7 +41,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['couple portrait', 'custom portrait', 'portrait from photo', 'valentines gift him', 'valentines gift her', 'funny couple gift', 'couple caricature', 'anniversary gift', 'gift for husband', 'gift for girlfriend', 'quirky portrait', 'folk art portrait', 'digital portrait'],
   },
   {
-    id: 'balik', tr: 'Balıkçı ve sardalya', neden: 'Koca ve babaya hediye.', kapak: ['FISHERMAN', 'PORTRAIT'], renk: '#3f78b5', koyu: '#1f4677',
+    id: 'balik', tr: 'Balıkçı ve sardalya', neden: 'Koca ve babaya hediye.', kapak: ['FISHERMAN', 'PORTRAIT'], espri: ['TINY FISH', 'HUGE STORY'], renk: '#3f78b5', koyu: '#1f4677',
     cerceve: 'a thick hand painted cobalt blue wavy frame with tiny white foam dots, like an old sardine tin label',
     sahneler: [
       ['Küçücük sardalya', 'The person wears a yellow fisherman hat and a striped sweater, proudly holding up one tiny silver sardine by the tail as if it were a giant trophy. Small blue waves behind. Brush lettering at the top: "CAPTAIN {AD}". Small lettering at the bottom: "BIGGEST CATCH EVER".'],
@@ -54,7 +55,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['fishing gift', 'fisherman portrait', 'custom portrait', 'portrait from photo', 'fishing gift for dad', 'gift for husband', 'funny fishing gift', 'sardine art', 'fisherman gift', 'fishing caricature', 'quirky portrait', 'retirement gift', 'digital portrait'],
   },
   {
-    id: 'pati', tr: 'Patron kedi, köpek', neden: 'Yıl boyu, en çok aranan.', kapak: ['FUNNY PET', 'PORTRAIT'], renk: '#3b9a94', koyu: '#1c5f5b',
+    id: 'pati', tr: 'Patron kedi, köpek', neden: 'Yıl boyu, en çok aranan.', kapak: ['FUNNY PET', 'PORTRAIT'], espri: ['MEET THE', 'REAL BOSS'], renk: '#3b9a94', koyu: '#1c5f5b',
     cerceve: 'a thick hand painted teal frame with small cream bones and fish shapes',
     sahneler: [
       ['Patron', 'The pet from the photo sits behind a big office desk in a suit and tie like a very grumpy boss, paw on a pile of papers, a mug beside it. Brush lettering at the top: "BOSS {AD}". Small lettering at the bottom: "YOU ARE LATE".'],
@@ -68,7 +69,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['custom pet portrait', 'funny pet portrait', 'custom dog portrait', 'custom cat portrait', 'pet portrait digital', 'pet lover gift', 'dog dad gift', 'cat mom gift', 'quirky pet portrait', 'dog portrait photo', 'pet caricature', 'folk art pet', 'digital pet portrait'],
   },
   {
-    id: 'golf', tr: 'Golfçü', neden: 'Koca ve babaya hediye, çok aranıyor.', kapak: ['FUNNY GOLFER', 'PORTRAIT'], renk: '#5d9a5b', koyu: '#2f5e32',
+    id: 'golf', tr: 'Golfçü', neden: 'Koca ve babaya hediye, çok aranıyor.', kapak: ['FUNNY GOLFER', 'PORTRAIT'], espri: ['STILL LOOKING', 'FOR HIS BALL'], renk: '#5d9a5b', koyu: '#2f5e32',
     cerceve: 'a thick hand painted green frame with a cream argyle diamond pattern',
     sahneler: [
       ['Kum çukuru', 'The person stands waist deep in a giant sand bunker holding a golf club, still completely confident, a small crab beside. Brush lettering at the top: "{AD}". Small lettering at the bottom: "ALMOST A PRO".'],
@@ -82,7 +83,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['golf gift', 'golf gift for men', 'funny golf gift', 'golfer portrait', 'custom portrait', 'portrait from photo', 'golf gift for dad', 'gift for husband', 'golf caricature', 'retirement gift', 'golf wall art', 'quirky portrait', 'digital portrait'],
   },
   {
-    id: 'baba', tr: 'Koltuğun kralı baba', neden: 'Babalar Günü ve doğum günü.', kapak: ['FUNNY DAD', 'PORTRAIT'], renk: '#d98b3a', koyu: '#8a4a12',
+    id: 'baba', tr: 'Koltuğun kralı baba', neden: 'Babalar Günü ve doğum günü.', kapak: ['FUNNY DAD', 'PORTRAIT'], espri: ['KING OF', 'THE COUCH'], renk: '#d98b3a', koyu: '#8a4a12',
     cerceve: 'a thick hand painted burnt orange frame with a brown plaid pattern',
     sahneler: [
       ['Uyumuyordum', 'The person fast asleep on a big armchair wearing a crown, TV remote held like a royal scepter, a snack bowl on the belly. Brush lettering at the top: "KING {AD}". Small lettering at the bottom: "I WAS NOT SLEEPING".'],
@@ -96,7 +97,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['gift for dad', 'funny dad gift', 'custom dad portrait', 'fathers day gift', 'custom portrait', 'portrait from photo', 'dad birthday gift', 'gift for grandpa', 'dad caricature', 'gift from daughter', 'gift from son', 'quirky portrait', 'digital portrait'],
   },
   {
-    id: 'mangal', tr: 'Mangal ustası', neden: 'Yaz ve Babalar Günü.', kapak: ['GRILL MASTER', 'PORTRAIT'], renk: '#e0a92e', koyu: '#8a5a06',
+    id: 'mangal', tr: 'Mangal ustası', neden: 'Yaz ve Babalar Günü.', kapak: ['GRILL MASTER', 'PORTRAIT'], espri: ['BOSS OF', 'THE GRILL'], renk: '#e0a92e', koyu: '#8a5a06',
     cerceve: 'a thick hand painted mustard yellow frame with a small cream checker pattern',
     sahneler: [
       ['Tek sosis', 'The person in a striped apron proudly holds one single sausage on a long fork like an Olympic torch, smoke curling behind. Brush lettering at the top: "GRILL BOSS {AD}". Small lettering at the bottom: "ALMOST READY".'],
@@ -110,7 +111,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['grill gift', 'bbq gift for men', 'grilling gift', 'grill master gift', 'custom portrait', 'portrait from photo', 'gift for dad', 'gift for husband', 'funny bbq gift', 'fathers day gift', 'quirky portrait', 'kitchen wall art', 'digital portrait'],
   },
   {
-    id: 'aile', tr: 'Aile: tatlı kaos', neden: 'Anneler Günü ve yeni yıl.', kapak: ['FUNNY FAMILY', 'PORTRAIT'], renk: '#7d8f3f', koyu: '#46541a',
+    id: 'aile', tr: 'Aile: tatlı kaos', neden: 'Anneler Günü ve yeni yıl.', kapak: ['FUNNY FAMILY', 'PORTRAIT'], espri: ['YOUR SWEET', 'LITTLE CHAOS'], renk: '#7d8f3f', koyu: '#46541a',
     cerceve: 'a thick hand painted olive green frame with little painted leaves and lemons',
     sahneler: [
       ['Küçücük araba', 'The whole family squeezed into one tiny vintage car with suitcases and a plant on the roof, everybody looks at the viewer. Brush lettering at the top: "{AD}". Small lettering at the bottom: "ARE WE THERE YET".'],
@@ -124,7 +125,7 @@ export const KONULAR: PortreKonu[] = [
     etiketler: ['family portrait', 'custom portrait', 'portrait from photo', 'cartoon family', 'funny family gift', 'mothers day gift', 'family caricature', 'family illustration', 'gift for mom', 'new home gift', 'folk art family', 'quirky portrait', 'digital portrait'],
   },
   {
-    id: 'kedi', tr: 'Kedisi için çalışan kadın', neden: 'Dükkânın kedi müşterisine.', kapak: ['CAT MOM', 'PORTRAIT'], renk: '#9a7cc0', koyu: '#563a80',
+    id: 'kedi', tr: 'Kedisi için çalışan kadın', neden: 'Dükkânın kedi müşterisine.', kapak: ['CAT MOM', 'PORTRAIT'], espri: ['SHE WORKS', 'FOR THE CAT'], renk: '#9a7cc0', koyu: '#563a80',
     cerceve: 'a thick hand painted lilac frame with little balls of yarn and cream paw prints',
     sahneler: [
       ['Kedi patron', 'The person kneels and serves a fish on a silver tray to the cat, who sits on a velvet throne. Brush lettering at the top: "{AD}". Small lettering at the bottom: "I WORK FOR THE CAT".'],

@@ -6,7 +6,7 @@ import { dosya, hazirlaBasla, portreDurum, sil, taslakBasla, yeniden, yukle } fr
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-// Ozel portre ilanlari. GET: durum, ?id=&dosya=resim|cizim|foto&sira= onizleme.
+// Ozel portre ilanlari. GET: durum, ?id=&dosya=resim|cizim|foto|video&sira= onizleme.
 // PUT ?id=&tur=cizim|foto: ornek yukler (jpg govde). POST {is, id}: hazirla, taslak, sil, yeniden.
 async function calis(req: Request, f: () => Promise<Response>): Promise<Response> {
   const y = yetkiHatasi(req);
@@ -19,7 +19,7 @@ const turu = (t: string | null) => (t === 'foto' ? 'foto' : 'cizim') as 'foto' |
 export const GET = (req: Request) => calis(req, async () => {
   const q = new URL(req.url).searchParams;
   if (!q.get('dosya')) return durum();
-  return new Response(new Uint8Array(await dosya(q.get('id') || '', q.get('dosya')!, Number(q.get('sira')) || 0)), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' } });
+  return new Response(new Uint8Array(await dosya(q.get('id') || '', q.get('dosya')!, Number(q.get('sira')) || 0)), { headers: { 'Content-Type': q.get('dosya') === 'video' ? 'video/mp4' : 'image/jpeg', 'Cache-Control': 'no-store' } });
 });
 export const PUT = (req: Request) => calis(req, async () => {
   const q = new URL(req.url).searchParams;

@@ -36,6 +36,7 @@ function Fikir({ k, d, pw, sor, izle, mesaj }: { k: PortreKonu; d: any; pw: stri
   const [ad, setAd] = useState('');
   const [is, setIs] = useState('');
   const [hazir, setHazir] = useState<string[]>([]);
+  const [video, setVideo] = useState('');
   const surer = SUREN.includes(d.durum);
 
   const indir = useCallback(async (ne: string, sira: number) => {
@@ -49,6 +50,12 @@ function Fikir({ k, d, pw, sor, izle, mesaj }: { k: PortreKonu; d: any; pw: stri
     if (acik && d.resim && !surer) Promise.all(Array.from({ length: d.resim }, (_, i) => indir('resim', i))).then((l) => v && setHazir(l)).catch(() => {});
     return () => { v = false; };
   }, [acik, d.resim, d.surum, surer, indir]);
+  useEffect(() => {
+    let v = true;
+    setVideo('');
+    if (acik && d.video && !surer) indir('video', 0).then((x) => v && setVideo(x)).catch(() => {});
+    return () => { v = false; };
+  }, [acik, d.video, d.surum, surer, indir]);
 
   async function yukle(l: FileList | null, tur: 'cizim' | 'foto') {
     if (!l?.length) return;
@@ -67,7 +74,7 @@ function Fikir({ k, d, pw, sor, izle, mesaj }: { k: PortreKonu; d: any; pw: stri
     try { await sor({ id: k.id, ...g }); } catch (e: any) { mesaj(e.message); }
     await izle(); setIs('');
   }
-  const etiket = d.durum === 'taslak' ? 'Taslak açıldı ✓' : d.durum === 'hazir' ? 'Resimler hazır' : surer ? 'Çalışıyor…' : d.cizim ? d.cizim + ' çizim yüklü' : '';
+  const etiket = d.durum === 'taslak' ? 'Taslak açıldı ✓' : d.durum === 'hazir' ? (d.video ? 'Resimler ve video hazır' : 'Resimler hazır, video yok') : surer ? 'Çalışıyor…' : d.cizim ? d.cizim + ' çizim yüklü' : '';
   return (
     <div style={{ ...kart, padding: 0, overflow: 'hidden', borderLeft: '8px solid ' + k.renk }}>
       <button aria-expanded={acik} onClick={() => setAcik(!acik)} style={{ width: '100%', background: 'none', border: 'none', padding: '14px', textAlign: 'left', display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', minHeight: 60, color: '#1c1613' }}>
@@ -93,6 +100,8 @@ function Fikir({ k, d, pw, sor, izle, mesaj }: { k: PortreKonu; d: any; pw: stri
 
           <p style={baslik}>3. İlanı aç</p>
           {hazir.length > 0 && <div style={{ display: 'flex', gap: 8, overflowX: 'auto', marginBottom: 10, scrollSnapType: 'x mandatory' }}>{hazir.map((u, i) => <img key={i} src={u} alt={'İlan resmi ' + (i + 1)} style={{ width: '82%', flexShrink: 0, borderRadius: 10, scrollSnapAlign: 'center' }} />)}</div>}
+          {video && <div style={{ marginBottom: 10 }}><video src={video} controls autoPlay muted loop playsInline aria-label="İlan videosu" style={{ width: '100%', borderRadius: 10, aspectRatio: '1', background: '#f3eee6', display: 'block' }} /><a href={video} download={k.id + '-video.mp4'} style={{ ...dugme('#eee', '#222'), marginTop: 8, fontWeight: 600 }}>⬇ Videoyu indir</a></div>}
+          {d.durum === 'hazir' && !d.video && <p style={{ margin: '0 0 8px', fontSize: 14, color: '#8a4b00', lineHeight: 1.45 }}>Bu resimler videodan önce hazırlanmış. Video da girsin istiyorsan aşağıdan yeniden hazırla.</p>}
           {d.durum === 'hazir' && <button style={{ ...dugme(YESIL), marginBottom: 8, opacity: is ? 0.6 : 1 }} disabled={!!is} onClick={() => yap({ is: 'taslak' })}>Beğendim, Etsy taslağı aç</button>}
           {d.devam && <button style={{ ...dugme(YESIL), marginBottom: 8 }} disabled={!!is} onClick={() => yap({ is: 'taslak' })}>Taslağa devam et</button>}
           {d.durum === 'taslak' ? (
@@ -103,7 +112,7 @@ function Fikir({ k, d, pw, sor, izle, mesaj }: { k: PortreKonu; d: any; pw: stri
               <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap({ is: 'yeniden' })}>Yeni örneklerle baştan</button>
             </div>
           ) : (
-            <button style={{ ...dugme(d.durum === 'hazir' ? '#eee' : PEMBE, d.durum === 'hazir' ? '#222' : 'white'), opacity: surer || is || !d.cizim ? 0.6 : 1 }} disabled={surer || !!is || !d.cizim} onClick={() => yap({ is: 'hazirla' })}>{d.durum === 'hazirlaniyor' ? 'Resimler hazırlanıyor, 1 dakika…' : d.durum === 'gidiyor' ? 'Taslak açılıyor…' : d.durum === 'hazir' ? 'Resimleri yeniden hazırla' : 'İlan resimlerini hazırla'}</button>
+            <button style={{ ...dugme(d.durum === 'hazir' ? '#eee' : PEMBE, d.durum === 'hazir' ? '#222' : 'white'), opacity: surer || is || !d.cizim ? 0.6 : 1 }} disabled={surer || !!is || !d.cizim} onClick={() => yap({ is: 'hazirla' })}>{d.durum === 'hazirlaniyor' ? (d.asama === 'video' ? 'Video hazırlanıyor, 1 dakika…' : 'Resimler hazırlanıyor, 1 dakika…') : d.durum === 'gidiyor' ? 'Taslak açılıyor…' : d.durum === 'hazir' ? 'Resimleri ve videoyu yeniden hazırla' : d.durum === 'hata' && d.asama === 'video' ? 'Videoya devam et' : 'İlan resimlerini ve videoyu hazırla'}</button>
           )}
           {d.hata && <p role="alert" style={{ fontSize: 14, fontWeight: 600, color: '#b00' }}>{d.hata}</p>}
         </div>

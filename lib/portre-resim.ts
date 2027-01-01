@@ -12,13 +12,15 @@ const MAVI = '#5fe6ea', MOR = '#cda2ff', MUR = '#16110d';
 const sig = (s: string, f: Font, boy: number, gen: number) => Math.min(boy, (boy * gen) / yaziGen(s, f, boy));
 const jpg = (g: string) => svgCiz(g, B, B).flatten({ background: '#ffffff' }).withMetadata({ density: 300 }).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
 /** Kareye sigdirir. Tam kare degilse bosluk beyaz kalmaz, cizimin kendi kenar rengiyle dolar. */
-const cizim = async (b: Buffer, n: number) => {
+export const kareCizim = async (b: Buffer, n: number): Promise<Buffer> => {
   const duz = await sharp(b).flatten({ background: '#ffffff' }).removeAlpha().toColourspace('srgb').png({ compressionLevel: 1 }).toBuffer(), { width: w = 1, height: h = 1 } = await sharp(duz).metadata();
   const sol = w < h, d = Math.max(2, Math.round(Math.min(w, h) * 0.01)), st = await sharp(await sharp(duz).extract(sol ? { left: 0, top: 0, width: d, height: h } : { left: 0, top: 0, width: w, height: d }).png().toBuffer()).stats();
   const [r, g, a] = st.channels.map((x) => Math.round(x.mean));
-  return veri(await sharp(duz).resize(n, n, { fit: 'contain', background: { r, g, b: a } }).jpeg({ quality: 93 }).toBuffer(), 'jpeg');
+  return sharp(duz).resize(n, n, { fit: 'contain', background: { r, g, b: a } }).jpeg({ quality: 93 }).toBuffer();
 };
-const fotoK = async (b: Buffer, n: number) => veri(await sharp(b).rotate().flatten({ background: '#ffffff' }).resize(n, n, { fit: 'cover', position: 'attention' }).jpeg({ quality: 92 }).toBuffer(), 'jpeg');
+const cizim = async (b: Buffer, n: number) => veri(await kareCizim(b, n), 'jpeg');
+export const kareFoto = (b: Buffer, n: number): Promise<Buffer> => sharp(b).rotate().flatten({ background: '#ffffff' }).resize(n, n, { fit: 'cover', position: 'attention' }).jpeg({ quality: 92 }).toBuffer();
+const fotoK = async (b: Buffer, n: number) => veri(await kareFoto(b, n), 'jpeg');
 
 const TANIM = '<defs><filter id="golge" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="24"/></filter>' +
   '<linearGradient id="mese" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9b683"/><stop offset=".5" stop-color="#c49a63"/><stop offset="1" stop-color="#b38650"/></linearGradient></defs>';

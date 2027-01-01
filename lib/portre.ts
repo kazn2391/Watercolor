@@ -1,8 +1,9 @@
 import { downloadDriveFile } from './drive-reader';
 import { oauthDeleteFile, oauthKlasorAc, oauthUploadFileToDrive } from './drive-oauth-writer';
-import { createDraftListing, kategoriBul, soruKoy, uploadListingImage } from './etsy-listing';
+import { createDraftListing, kategoriBul, soruKoy, uploadListingImage, uploadListingVideo } from './etsy-listing';
 import { aciklama, KONULAR, konuBul, LISTE_FIYAT, SORULAR } from './portre-konu';
 import { ilanResimleri } from './portre-resim';
+import { portreVideo } from './portre-video';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
 
 // =====================================================================
@@ -33,7 +34,7 @@ export async function portreDurum(): Promise<any[]> {
     const x = await oku(k.id);
     let d = x.status, h = x.hata;
     if (SUREN.includes(d) && x.yas > 330000) { d = 'hata'; h = 'Yarıda kaldı, yeniden bas. Kaldığı yerden sürer.'; }
-    return { id: k.id, durum: d, hata: h, cizim: (x.r.cizim || []).length, foto: x.r.foto ? String(x.r.foto).slice(-6) : '', resim: (x.r.resim || []).length, surum: x.r.surum || 0, url: x.r.etsyUrl || '', uyari: x.r.uyari || '', devam: d === 'hata' && x.r.asama === 'taslak' };
+    return { id: k.id, durum: d, hata: h, cizim: (x.r.cizim || []).length, foto: x.r.foto ? String(x.r.foto).slice(-6) : '', resim: (x.r.resim || []).length, surum: x.r.surum || 0, video: !!x.r.video, asama: x.r.asama || '', url: x.r.etsyUrl || '', uyari: x.r.uyari || '', devam: d === 'hata' && x.r.asama === 'taslak' };
   }));
 }
 
@@ -63,28 +64,36 @@ export async function sil(id: string, tur: 'cizim' | 'foto', sira: number): Prom
 }
 export async function dosya(id: string, ne: string, sira: number): Promise<Buffer> {
   const { r } = await oku(id);
-  const d = ne === 'foto' ? r.foto : ne === 'cizim' ? r.cizim?.[sira] : r.resim?.[sira];
+  const d = ne === 'foto' ? r.foto : ne === 'cizim' ? r.cizim?.[sira] : ne === 'video' ? r.video : r.resim?.[sira];
   if (!d) throw new Error('Resim yok');
   return downloadDriveFile(d, true);
 }
 
-/** Ilan resimlerini hazirlar. Etsy'ye dokunmaz. */
+/** Ilan resimlerini ve videoyu hazirlar. Etsy'ye dokunmaz. Video yarida kalirsa resimler yeniden yapilmaz. */
 export async function hazirlaBasla(id: string): Promise<() => Promise<void>> {
-  const { r } = await bosMu(id);
+  const { r, status } = await bosMu(id);
   if (!r.cizim?.length) throw new Error('Önce en az bir çizim yükle');
-  r.asama = 'resim';
+  const yalnizVideo = ['hata', 'hazirlaniyor'].includes(status) && r.asama === 'video' && r.resim?.length > 0;
+  if (!yalnizVideo) r.asama = 'resim';
   await satirYaz(no(id), 'hazirlaniyor', r);
   return async () => {
     try {
       const k = konuBul(id), al = (x: string) => downloadDriveFile(x, true);
       const [c, foto] = await Promise.all([Promise.all(r.cizim.map(al)) as Promise<Buffer[]>, r.foto ? al(r.foto) : undefined]);
-      const l = await ilanResimleri(k, c, foto), eski = r.resim || [], kl = await klasor(r);
-      const yeni: string[] = [];
-      for (let i = 0; i < l.length; i++) yeni.push(await oauthUploadFileToDrive(kl, id + '-listing-' + (i + 1) + '.jpg', l[i], 'image/jpeg'));
-      r.resim = yeni;
-      r.surum = Date.now();
+      const kl = await klasor(r);
+      if (!yalnizVideo) {
+        const l = await ilanResimleri(k, c, foto), eski = [...(r.resim || []), r.video], yeni: string[] = [];
+        for (let i = 0; i < l.length; i++) yeni.push(await oauthUploadFileToDrive(kl, id + '-listing-' + (i + 1) + '.jpg', l[i], 'image/jpeg'));
+        r.resim = yeni;
+        delete r.video;
+        r.surum = Date.now();
+        r.asama = 'video';
+        await satirYaz(no(id), 'hazirlaniyor', r);
+        await Promise.all(eski.map(at));
+      }
+      r.video = await oauthUploadFileToDrive(kl, id + '-listing-video.mp4', await portreVideo(k, c, foto), 'video/mp4');
+      r.asama = 'bitti';
       await satirYaz(no(id), 'hazir', r);
-      await Promise.all(eski.map(at));
     } catch (e: any) { await satirYaz(no(id), 'hata', r, String(e.message || e).slice(0, 300)); }
   };
 }
@@ -94,7 +103,7 @@ export async function taslakBasla(id: string): Promise<() => Promise<void>> {
   const { r, status } = await bosMu(id);
   if (!r.resim?.length) throw new Error('Önce ilan resimlerini hazırla');
   // Biten taslaktan sonra yeniden basilirsa yeni taslak acilir
-  if (status === 'hazir') { delete r.listingId; delete r.etsyUrl; delete r.soru; delete r.gitti; delete r.uyari; }
+  if (status === 'hazir') { delete r.listingId; delete r.etsyUrl; delete r.soru; delete r.gitti; delete r.videoGitti; delete r.uyari; }
   else if (!['hata', 'gidiyor'].includes(status) || r.asama !== 'taslak') throw new Error(status === 'taslak' ? 'Taslak zaten açık' : 'Önce ilan resimlerini hazırla');
   if (!(await durumKap(no(id), status, 'gidiyor'))) throw new Error('Şu an bu ilanla uğraşıyorum');
   r.asama = 'taslak';
@@ -123,6 +132,15 @@ export async function taslakBasla(id: string): Promise<() => Promise<void>> {
         const b = await downloadDriveFile(r.resim[i], true);
         for (let d = 0; ; d++) try { await uploadListingImage(r.listingId, b, i + 1, k.baslik.split(' | ')[0] + (i ? ', picture ' + (i + 1) : ', funny hand painted style portrait in a wooden frame'), 'shop1'); break; } catch (e) { if (d >= 2) throw e; await new Promise((z) => setTimeout(z, 1500 * (d + 1))); }
         r.gitti = i + 1;
+        await yaz();
+      }
+      if (r.video && !r.videoGitti) {
+        // Video gitmezse taslak bosa gitmez: panelde indirip elle ekleyebilir
+        try {
+          const b = await downloadDriveFile(r.video, true);
+          for (let d = 0; ; d++) try { await uploadListingVideo(r.listingId, b, 'custom-portrait.mp4', 'shop1'); break; } catch (e) { if (d >= 2) throw e; await new Promise((z) => setTimeout(z, 1500 * (d + 1))); }
+        } catch (e: any) { r.uyari = (r.uyari ? r.uyari + ' ' : '') + 'Video Etsy’ye gitmedi. Yukarıdan indir, taslağa elle ekle. (' + String(e.message || e).slice(0, 100) + ')'; }
+        r.videoGitti = true;
         await yaz();
       }
       await satirYaz(no(id), 'taslak', r);
