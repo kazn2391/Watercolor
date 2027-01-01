@@ -2,11 +2,11 @@
   "crons": [
     {
       "path": "/api/cron/sync",
-      "schedule": "15 */4 * * *"
+      "schedule": "42 */4 * * *"
     },
     {
       "path": "/api/etsy/refresh-new-listings",
-      "schedule": "45 */4 * * *"
+      "schedule": "52 */4 * * *"
     },
     {
       "path": "/api/cron/paket/yap",
