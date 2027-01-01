@@ -46,6 +46,12 @@ export default function AdminHome() {
       desc: 'Drive daki setlerden buyuk paketler. Kisayollari dizer, Etsy taslagi acar.',
     },
     {
+      href: '/admin/portre',
+      icon: '🖌️',
+      title: 'Ozel Portre',
+      desc: 'Fotodan komik portre ilanlari. Cizim yazilari, 24 saat kapagi, taslak, baski boyu.',
+    },
+    {
       href: '/admin/bolum',
       icon: '🗂️',
       title: 'Dukkan Bolumleri',

@@ -15,6 +15,8 @@ interface CreateInput {
   shopSectionId?: number;
   price?: number; // verilmezse clipart fiyati
   isSupply?: boolean; // hazir urunlerde false
+  siparisle?: boolean; // dosyasiz, siparis gelince yapilan dijital urun
+  adet?: number;
 }
 
 // Taxonomy agacini bir kez cekip bellekte tut (her cagride tekrar cekmesin)
@@ -84,11 +86,11 @@ export async function createDraftListing(input: CreateInput, shopKey: string = '
   // Etsy bu donemi her yil kaydiriyor (2020_2026 -> 2020_2027). Yeni yilda hangisi
   // gecerliyse o kullanilir, yoksa 1 Ocak'ta butun taslaklar dururdu.
   const yil = new Date().getUTCFullYear();
-  const donemler = ['2020_' + yil, '2020_' + (yil - 1), '2020_' + (yil + 1)];
+  const donemler = input.siparisle ? ['made_to_order'] : ['2020_' + yil, '2020_' + (yil - 1), '2020_' + (yil + 1)];
 
   return withEtsyTokenRetry(shopKey, async (token) => {
     const body = new URLSearchParams();
-    body.append('quantity', String(FIXED_QUANTITY));
+    body.append('quantity', String(input.adet || FIXED_QUANTITY));
     body.append('title', input.title);
     body.append('description', input.description);
     body.append('price', String(input.price || FIXED_PRICE));
@@ -96,7 +98,6 @@ export async function createDraftListing(input: CreateInput, shopKey: string = '
     body.append('taxonomy_id', String(input.taxonomyId));
     body.append('is_supply', input.isSupply === false ? 'false' : 'true');
     body.append('type', 'download');
-    body.append('is_personalizable', 'false');
     body.append('should_auto_renew', 'true');
     body.append('state', 'draft');
     body.append('tags', input.tags.slice(0, 13).join(','));
@@ -132,6 +133,18 @@ export async function createDraftListing(input: CreateInput, shopKey: string = '
       if (!/when_made/i.test(son)) break;
     }
     throw new Error('createDraftListing basarisiz: ' + son);
+  });
+}
+
+/** Musterinin siparis verirken dolduracagi kutular (foto yukleme dahil). Ilandaki eskilerin yerine gecer. */
+export async function soruKoy(listingId: number, sorular: any[], shopKey: string = 'shop1'): Promise<void> {
+  await withEtsyTokenRetry(shopKey, async (token) => {
+    const res = await fetch(ETSY_API + '/shops/' + getEtsyShopId(shopKey) + '/listings/' + listingId + '/personalization?supports_multiple_personalization_questions=true', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'x-api-key': getEtsyApiKeyHeader(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ personalization_questions: sorular }),
+    });
+    if (!res.ok) throw new Error('Foto kutusu eklenemedi (' + res.status + '): ' + (await res.text()).slice(0, 200));
   });
 }
 
