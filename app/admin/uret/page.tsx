@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARANANLAR, TARIH } from '@/lib/konu-liste';
+import { KADINLAR, KADIN_RESIM } from '@/lib/kadin-liste';
 import { TAKIMLAR, TAKIM_FIYAT } from '@/lib/takim-liste';
 
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
@@ -281,6 +282,11 @@ export default function UretSayfasi() {
               </button>
             ))}
           </div>
+        </div>
+        <div style={{ background: '#fff0fa', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+          <b style={{ fontSize: 15 }}>Kadın denemesi</b>
+          <p style={{ fontSize: 13, color: '#666', margin: '4px 0 10px' }}>{KADIN_RESIM.length} örnek resim: {KADINLAR.map((t) => t.tr.toLowerCase() + ' ' + t.resimler.length).join(', ')}. Yalnız bakmak için, Etsy’ye gitmez. Yaklaşık 5 sent.</p>
+          <button style={{ ...dugme(PEMBE, '#0b0b0b'), width: '100%' }} disabled={!!is || !v.falVar} onClick={() => yap('kadin', { is: 'kadin_deneme' }, (d) => setiAc(d.setId))}>{is === 'kadin' ? 'Başlıyor…' : 'Kadın denemesi çiz'}</button>
         </div>
         {konular.map((k: any) => (
           <div key={k.id} style={{ borderTop: '1px solid #eee', padding: '12px 0' }}>

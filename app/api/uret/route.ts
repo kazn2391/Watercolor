@@ -11,6 +11,8 @@ import {
   konularYaz,
   konuSec,
   takimKonu,
+  kadinKonu,
+  KADIN_ADET,
   setAc,
   setCiz,
   setleriOku,
@@ -129,6 +131,12 @@ export async function POST(req: Request) {
         if (v.konular.some((x) => x.takim === k.takim && (x.durum === 'bekliyor' || x.durum === 'onayli'))) return hata('Bu takım zaten aşağıda, listede duruyor');
         await konularYaz({ tarih: v.tarih, konular: [k, ...v.konular] });
         return NextResponse.json({ ok: true });
+      }
+
+      case 'kadin_deneme': {
+        const setId = await setAc(kadinKonu(), KADIN_ADET);
+        waitUntil(setCiz(setId));
+        return NextResponse.json({ setId });
       }
 
       case 'basla': {

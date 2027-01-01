@@ -44,7 +44,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ayar: { otomatik: ayar.otomatik, otoTaslak: ayar.otoTaslak, fiyat: ayar.fiyat, kullanimAjanda: ayar.kullanimAjanda, kullanimBaski: ayar.kullanimBaski, kullanimKit: ayar.kullanimKit },
       parcaSay: PARCALAR.length, urunler: URUNLER,
-      setler: setler.filter((s) => ['hazir', 'bitti'].includes(s.status) && s.result.adet >= 6).map((s) => ({ id: s.id, ad: s.result.ad, no: s.result.numara || '', yapildi: yapilan.has(s.id) })),
+      setler: setler.filter((s) => ['hazir', 'bitti'].includes(s.status) && s.result.adet >= 6 && !s.result.konu?.kadin).map((s) => ({ id: s.id, ad: s.result.ad, no: s.result.numara || '', yapildi: yapilan.has(s.id) })),
       arastirma: { ...arastirma, eski: !arastirma.tarih || Date.now() - new Date(arastirma.tarih).getTime() > 45 * 86400000 },
       // Once arastirmanin sirasi, sonra elde hazir duran digerleri
       modeller: [

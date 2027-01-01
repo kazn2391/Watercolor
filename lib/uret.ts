@@ -5,6 +5,7 @@ import { HIZLI, USTA, claudeJson } from './claude-json';
 import { yuvaSec, yuvaTek } from './konu-liste';
 import { kapakYap } from './kapak';
 import { takimKapak, takimGorsel } from './takim';
+import { KADIN_RESIM } from './kadin-liste';
 import { TAKIM_FIYAT, takimAd, takimBul, takimPrompt, takimSoru } from './takim-liste';
 import { kapakIcinSec } from './kapak-sec';
 import { webhookImza } from './uret-yetki';
@@ -77,6 +78,7 @@ export interface Konu {
   kelime?: string; // Etsy'de aranan ana kelime (dog), basliga ve etiketlere girer
   cins?: string; // dar kelime (dachshund)
   takim?: string; // takim seti (lib/takim-liste.ts): giyinik, ayakta, ayni aileden karakterler
+  kadin?: boolean; // kadin denemesi (lib/kadin-liste.ts): hazir tarifler aynen cizilir
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
 }
 
@@ -251,6 +253,16 @@ export function takimKonu(id: string): Konu {
   };
 }
 
+/** Kadin denemesi: 8 hazir tarif, yalniz ornek. Konu listesine girmez, 10 resimden az oldugu icin taslagi acilmaz. */
+export function kadinKonu(): Konu {
+  return {
+    id: Date.now().toString(36) + '_k', ad: 'Kadın denemesi', satir1: 'PRAYING WOMEN', satir2: 'CLIPART',
+    tarif: 'Elegant watercolor clipart of grown women: praying women, floral faces, line art profile, women with flowers',
+    neden: '', tarz: 'suluboya', model: 'zimage', tek: false, kelime: 'praying', kadin: true, durum: 'bekliyor',
+  };
+}
+export const KADIN_ADET = KADIN_RESIM.length;
+
 // ---------------------------------------------------------------- 2) sahneler
 const TARZ_SULUBOYA =
   'Quirky whimsical storybook clipart, vivid watercolor with messy scratchy black pen and ink linework, wispy uneven ink fur strokes, bright saturated color splashes, visible pigment blooms, crisp fine detail.';
@@ -262,6 +274,7 @@ const SON =
   'Whole subject fully visible, centered with wide empty margins, isolated on a plain pure white background, no text, no letters, no frame, no watermark.';
 
 async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; sahneler: { tr: string; en: string }[] }> {
+  if (konu.kadin) return { karakter: '', sahneler: KADIN_RESIM.slice(0, adet) };
   const tek = tekMi(konu), takim = takimBul(konu.takim);
   const soru = takim ? takimSoru(takim, adet) :
     'Write ' + adet + ' clearly different clipart scenes for one Etsy set.\nTheme: ' + konu.tarif + '\n' +
@@ -287,6 +300,7 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
 }
 
 function promptKur(konu: Konu, karakter: string, sahne: string): string {
+  if (konu.kadin) return sahne;
   const takim = takimBul(konu.takim);
   if (takim) return takimPrompt(takim, sahne);
   return [
