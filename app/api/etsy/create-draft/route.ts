@@ -34,6 +34,7 @@ import {
   findTaxonomyIdForMode,
   updateListingProperty,
 } from '@/lib/etsy-listing';
+import { taslakBolumu } from '@/lib/bolum';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -620,6 +621,7 @@ export async function POST(req: Request) {
       tags: seo.tags,
       taxonomyId,
       ...(uretSet?.takim ? { price: TAKIM_FIYAT } : {}),
+      ...(shopKey === 'shop1' ? { shopSectionId: await taslakBolumu(seo.title, seo.tags) } : {}),
       materials: isLineArt
         ? ['digital file', 'ink', 'line art']
         : ['digital file', finalHasPngSubfolder ? 'png' : 'jpg', 'watercolor'],

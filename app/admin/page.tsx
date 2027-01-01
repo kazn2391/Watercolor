@@ -46,6 +46,12 @@ export default function AdminHome() {
       desc: 'Drive daki setlerden buyuk paketler. Kisayollari dizer, Etsy taslagi acar.',
     },
     {
+      href: '/admin/bolum',
+      icon: '🗂️',
+      title: 'Dukkan Bolumleri',
+      desc: 'SuzyFlowArt bolumlerini denetle > onizle > tek dugmeyle duzenle. Geri alinabilir.',
+    },
+    {
       href: '/admin/kapak',
       icon: '🖼️',
       title: 'Kapak Yenile',

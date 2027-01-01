@@ -4,7 +4,6 @@ import { getEtsyApiKeyHeader, getEtsyShopId } from './etsy-auth';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const ETSY_API = 'https://api.etsy.com/v3/application';
-const SECTION_ID = process.env.ETSY_NEW_SECTION_ID || '53910331';
 
 export type CachedListing = {
   listing_id: number;
@@ -36,8 +35,8 @@ export async function fetchSectionListingsFromEtsy(
 
   const listUrl =
     ETSY_API + '/shops/' + shopId + '/listings/active' +
-    '?shop_section_ids=' + SECTION_ID +
-    '&limit=' + limit +
+    // Ayri bir "yeni" bolumu gerekmez: en son acilanlar. Yenilenen eski ilan one gecmesin diye genis okunur
+    '?limit=100' +
     '&sort_on=created&sort_order=desc' +
     '&includes=Images';
 
@@ -48,8 +47,9 @@ export async function fetchSectionListingsFromEtsy(
   }
 
   const listData = JSON.parse(listText);
-  const results: any[] = listData.results || [];
-  notes.push(results.length + ' listing cekildi (section ' + SECTION_ID + ')');
+  const acilis = (x: any) => Number(x.original_creation_timestamp || x.creation_timestamp) || 0;
+  const results: any[] = (listData.results || []).sort((a: any, b: any) => acilis(b) - acilis(a)).slice(0, limit);
+  notes.push(results.length + ' yeni listing cekildi');
 
   // includes=Images calismadiysa eksikler icin tek tek dene
   const missing: number[] = [];
