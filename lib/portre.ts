@@ -1,3 +1,4 @@
+import { taslakBolumu } from './bolum';
 import { downloadDriveFile } from './drive-reader';
 import { oauthDeleteFile, oauthKlasorAc, oauthUploadFileToDrive } from './drive-oauth-writer';
 import { createDraftListing, kategoriBul, soruKoy, uploadListingImage, uploadListingVideo } from './etsy-listing';
@@ -115,7 +116,9 @@ export async function taslakBasla(id: string): Promise<() => Promise<void>> {
       if (!r.listingId) {
         const kat = await kategoriBul([['Art & Collectibles', 'Prints', 'Digital Prints'], ['Prints', 'Digital Prints'], ['Digital Prints']]);
         if (!kat) throw new Error('Etsy kategorisi bulunamadı');
-        r.listingId = await createDraftListing({ title: k.baslik, description: aciklama(k), tags: k.etiketler, taxonomyId: kat.id, materials: ['digital file', 'jpg'], price: LISTE_FIYAT, isSupply: false, siparisle: true, adet: 20 }, 'shop1');
+        const bolum = await taslakBolumu(k.baslik, k.etiketler);
+        r.bolumYok = !bolum;
+        r.listingId = await createDraftListing({ title: k.baslik, shopSectionId: bolum, description: aciklama(k), tags: k.etiketler, taxonomyId: kat.id, materials: ['digital file', 'jpg'], price: LISTE_FIYAT, isSupply: false, siparisle: true, adet: 20 }, 'shop1');
         r.kategori = kat.yol;
         r.etsyUrl = 'https://www.etsy.com/your/shops/me/listing-editor/edit/' + r.listingId;
         await yaz();
@@ -125,6 +128,7 @@ export async function taslakBasla(id: string): Promise<() => Promise<void>> {
           // Foto kutusu olmadan yayinlanmamali: taslak yine acilir, panelde acikca yazilir
           r.uyari = 'Etsy foto yükleme kutusunu kabul etmedi. Yayınlamadan önce taslakta “Custom options → Add field → File upload” ekle ve zorunlu yap. (' + String(e.message || e).slice(0, 140) + ')';
         }
+        if (r.bolumYok) r.uyari = (r.uyari ? r.uyari + ' ' : '') + 'Dükkânda “Custom Portraits” bölümü daha açılmamış, taslak bölümsüz kaldı. Bölümü açınca taslakta Section kısmından seç.';
         r.soru = true;
         await yaz();
       }

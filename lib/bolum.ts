@@ -1,5 +1,5 @@
 import { getEtsyApiKeyHeader, getEtsyShopId, withEtsyTokenRetry } from './etsy-auth';
-import { BOLUMLER, bolumSec } from './bolum-kural';
+import { BOLUMLER, bolumSec, EMEKLI } from './bolum-kural';
 import { claudeJson } from './claude-json';
 import { etsy } from './etsy';
 import { API } from './kapak-yenile';
@@ -67,11 +67,11 @@ export function esle(eskiler: { no: number; ad: string }[], ilanlar: Ilan[]): Ye
 
 /** Basligi konusunu soylemeyen az sayida ilan icin ucuz modele tek soru (bir sentten az). */
 async function sor(l: { i: number; t: string; e: string[] }[]): Promise<Map<number, string>> {
-  const o = new Map<number, string>(), id = new Set(BOLUMLER.map((b) => b.id));
+  const o = new Map<number, string>(), secenek = BOLUMLER.filter((b) => b.id !== 'portre'), id = new Set(secenek.map((b) => b.id));
   for (let k = 0; k < l.length; k += 80) {
     const p = l.slice(k, k + 80);
     try {
-      const j = await claudeJson('Sort Etsy clipart listings into shop sections. Sections (key: name):\n' + BOLUMLER.map((b) => b.id + ': ' + b.ad).join('\n') +
+      const j = await claudeJson('Sort Etsy clipart listings into shop sections. Sections (key: name):\n' + secenek.map((b) => b.id + ': ' + b.ad).join('\n') +
         '\nPick the section where a buyer would look for the main subject. Holidays win over subjects. Old papers, vintage objects, textures and abstract patterns go to defter.\n\nListings:\n' + p.map((x, n) => n + 1 + '. ' + x.t.slice(0, 120) + (x.e.length ? ' [' + x.e.slice(0, 5).join(', ') + ']' : '')).join('\n') +
         '\n\nJSON only: {"s":["key for 1","key for 2",...]}', { maxTokens: 1500, anahtar: 's', is: 'Bölüm seçimi', dogru: (x) => Array.isArray(x.s) && x.s.length === p.length });
       (j.s || []).forEach((x: any, n: number) => { if (p[n] && id.has(String(x))) o.set(p[n].i, String(x)); });
@@ -94,7 +94,7 @@ export async function planYap(): Promise<void> {
       gor.add(x.listing_id);
       const t = String(x.title || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), eski = Number(x.shop_section_id) || 0;
       if (kurulu && adNo.get(eski)) { ilanlar.push([x.listing_id, t.slice(0, 130), eski, adNo.get(eski)!, 1]); continue; }
-      const s = elle[x.listing_id] ? { id: elle[x.listing_id], emin: true } : bolumSec(t, x.tags || []);
+      const s = BOLUMLER.some((b) => b.id === elle[x.listing_id]) ? { id: elle[x.listing_id], emin: true } : bolumSec(t, x.tags || []);
       if (!s.emin) sorulacak.push({ i: ilanlar.length, t, e: x.tags || [] });
       ilanlar.push([x.listing_id, t.slice(0, 130), eski, s.id, s.emin ? 1 : 0]);
     }
@@ -129,7 +129,7 @@ export async function bolumDurum(hafif = false): Promise<any> {
   if (!p) return { durum: 'yok' };
   return {
     ...o, zaman: p.zaman, ilan: p.ilanlar.length, sorulan: p.para, eskiler: p.eskiler, bolumsuz: p.ilanlar.filter((x) => !x[2]).length,
-    bolumler: p.yerler.map((y) => { const b = BOLUMLER.find((q) => q.id === y.id)!, l = p.ilanlar.filter((x) => x[3] === y.id); return { id: b.id, ad: b.ad, tr: b.tr, eskiAd: y.eskiAd, yeni: !y.no || !!y.acildi, adet: l.length, gelen: l.filter((x) => tasinir(p, x)).length }; }),
+    bolumler: p.yerler.map((y) => { const b = [...BOLUMLER, ...EMEKLI].find((q) => q.id === y.id)!, l = p.ilanlar.filter((x) => x[3] === y.id); return { id: b.id, ad: b.ad, tr: b.tr, eskiAd: y.eskiAd, yeni: !y.no || !!y.acildi, adet: l.length, gelen: l.filter((x) => tasinir(p, x)).length }; }),
   };
 }
 export async function bolumIci(id: string): Promise<{ no: number; t: string; emin: boolean }[]> {
