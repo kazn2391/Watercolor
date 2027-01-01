@@ -1,6 +1,5 @@
 import { getEtsyApiKeyHeader, getEtsyShopId, withEtsyTokenRetry } from './etsy-auth';
 import { BOLUMLER, bolumSec, EMEKLI } from './bolum-kural';
-import { claudeJson } from './claude-json';
 import { etsy } from './etsy';
 import { API } from './kapak-yenile';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
@@ -65,21 +64,6 @@ export function esle(eskiler: { no: number; ad: string }[], ilanlar: Ilan[]): Ye
   return BOLUMLER.map((b) => yer.get(b.id) || { id: b.id, no: 0, eskiAd: '' });
 }
 
-/** Basligi konusunu soylemeyen az sayida ilan icin ucuz modele tek soru (bir sentten az). */
-async function sor(l: { i: number; t: string; e: string[] }[]): Promise<Map<number, string>> {
-  const o = new Map<number, string>(), secenek = BOLUMLER.filter((b) => b.id !== 'portre'), id = new Set(secenek.map((b) => b.id));
-  for (let k = 0; k < l.length; k += 80) {
-    const p = l.slice(k, k + 80);
-    try {
-      const j = await claudeJson('Sort Etsy clipart listings into shop sections. Sections (key: name):\n' + secenek.map((b) => b.id + ': ' + b.ad).join('\n') +
-        '\nPick the section where a buyer would look for the main subject. Holidays win over subjects. Old papers, vintage objects, textures and abstract patterns go to defter.\n\nListings:\n' + p.map((x, n) => n + 1 + '. ' + x.t.slice(0, 120) + (x.e.length ? ' [' + x.e.slice(0, 5).join(', ') + ']' : '')).join('\n') +
-        '\n\nJSON only: {"s":["key for 1","key for 2",...]}', { maxTokens: 1500, anahtar: 's', is: 'Bölüm seçimi', dogru: (x) => Array.isArray(x.s) && x.s.length === p.length });
-      (j.s || []).forEach((x: any, n: number) => { if (p[n] && id.has(String(x))) o.set(p[n].i, String(x)); });
-    } catch (e) { console.error('[bolum] soru', e); }
-  }
-  return o;
-}
-
 export async function planYap(): Promise<void> {
   try {
     const eskiPlan: Plan | undefined = (await satirOku(PLAN))?.result, elle = (await satirOku('blm_elle'))?.result || {};
@@ -88,23 +72,22 @@ export async function planYap(): Promise<void> {
     // Yeni duzen kurulduktan sonra: yeri belli olan ilana dokunulmaz (elle tasidiysan oyle kalir), yalniz bolumsuzler yerlesir
     const adNo = new Map(eskiler.map((x) => [x.no, BOLUMLER.find((b) => b.ad === x.ad)?.id]));
     const kurulu = BOLUMLER.filter((b) => eskiler.some((x) => x.ad === b.ad)).length >= 15;
-    const gor = new Set<number>(), ilanlar: Ilan[] = [], sorulacak: { i: number; t: string; e: string[] }[] = [];
+    const gor = new Set<number>(), ilanlar: Ilan[] = [];
+    let belirsiz = 0;
     for (const x of l) {
       if (gor.has(x.listing_id)) continue;
       gor.add(x.listing_id);
       const t = String(x.title || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), eski = Number(x.shop_section_id) || 0;
       if (kurulu && adNo.get(eski)) { ilanlar.push([x.listing_id, t.slice(0, 130), eski, adNo.get(eski)!, 1]); continue; }
       const s = BOLUMLER.some((b) => b.id === elle[x.listing_id]) ? { id: elle[x.listing_id], emin: true } : bolumSec(t, x.tags || []);
-      if (!s.emin) sorulacak.push({ i: ilanlar.length, t, e: x.tags || [] });
+      if (!s.emin) belirsiz++;
       ilanlar.push([x.listing_id, t.slice(0, 130), eski, s.id, s.emin ? 1 : 0]);
     }
-    const c = sorulacak.length ? await sor(sorulacak) : new Map<number, string>();
-    c.forEach((id, i) => { ilanlar[i][3] = id; });
     const yerler = esle(eskiler, ilanlar);
     if (eskiler.length + yerler.filter((y) => !y.no).length > SINIR) throw new Error('Etsy en çok 20 bölüme izin veriyor. Şu an ' + eskiler.length + ' bölüm var, birkaçını birleştirmek gerekiyor.');
     // Hic ipucu yoksa oldugu yerde kalir
     for (const x of ilanlar) if (!x[3]) x[3] = yerler.find((y) => y.no && y.no === x[2])?.id || 'defter';
-    const plan: Plan = { zaman: Date.now(), yerler, eskiler, ilanlar, para: sorulacak.length };
+    const plan: Plan = { zaman: Date.now(), yerler, eskiler, ilanlar, para: belirsiz };
     // Ilk duzen yedekte kalir: sonraki denetlemeler onu ezmez
     if (eskiPlan && kurulu && !(await satirOku('blm_ilk'))) await satirYaz('blm_ilk', 'done', eskiPlan);
     await satirYaz(PLAN, 'done', plan);

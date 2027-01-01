@@ -46,6 +46,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
       {/* Icerik */}
       <div style={{ padding: '0 4px' }}>{children}</div>
+      <p style={{ margin: '16px auto', padding: '0 16px', maxWidth: 720, fontSize: 12, lineHeight: 1.45, color: '#6b625a' }}>The term &lsquo;Etsy&rsquo; is a trademark of Etsy, Inc. This Application uses Etsy&rsquo;s API, but is not endorsed or certified by Etsy.</p>
 
       {/* Alt menu */}
       <nav

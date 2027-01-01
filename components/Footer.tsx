@@ -52,6 +52,7 @@ export default function Footer() {
           <p>© {CURRENT_YEAR} SuzyFlowArt · Watercolor Clipart</p>
           <p>Sold on Etsy as instant digital downloads</p>
         </div>
+        <p className="mt-4 text-xs text-cream/60">The term &lsquo;Etsy&rsquo; is a trademark of Etsy, Inc. This Application uses Etsy&rsquo;s API, but is not endorsed or certified by Etsy.</p>
       </div>
     </footer>
   );

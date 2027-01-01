@@ -63,6 +63,15 @@ export default function PinterestSayfasi() {
     );
   }
 
+  if (v.durdu) return (
+    <div style={{ padding: 12, maxWidth: 720, margin: '0 auto', fontFamily: 'system-ui, sans-serif', color: '#1c1613' }}>
+      <h1 style={{ fontSize: 24, margin: '6px 4px 12px' }}>Pinterest</h1>
+      <div style={{ ...kart, fontSize: 15, lineHeight: 1.55 }}>
+        <b>Paylaşım şimdilik durduruldu.</b>
+        <p style={{ margin: '8px 0 0' }}>Etsy’nin yeni şartları, Etsy bağlantısından gelen bilgiyi pazarlama sitelerine bağlamayı yasaklıyor. Resimleri Drive’dan alan hali hazır olunca yeniden açılacak. Eski pinlerin yerinde duruyor.</p>
+      </div>
+    </div>
+  );
   const biten = v.pinler.filter((p: any) => p.status === 'paylasildi').length;
   return (
     <div style={{ padding: 12, maxWidth: 720, margin: '0 auto', fontFamily: 'system-ui, sans-serif', color: '#1c1613' }}>

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { yetkiHatasi } from '@/lib/uret-yetki';
 import { getValidPinterestToken } from '@/lib/pinterest-auth';
 import { pinterestIzinAdresi } from '@/lib/pinterest-baglan';
-import { bugun, gunHazirla, pinAyarOku, pinAyarYaz, pinDurum, pinLink, pinMi, pinResimAdres, pinleriOku } from '@/lib/pinterest-gunluk';
+import { PIN_DURDU, bugun, gunHazirla, pinAyarOku, pinAyarYaz, pinDurum, pinLink, pinMi, pinResimAdres, pinleriOku } from '@/lib/pinterest-gunluk';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -12,6 +12,7 @@ const hata = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s
 export async function GET(req: Request) {
   const y = yetkiHatasi(req);
   if (y) return y;
+  if (PIN_DURDU) return NextResponse.json({ durdu: true, pinler: [] });
   try {
     const [ayar, l] = await Promise.all([pinAyarOku(), pinleriOku(bugun())]);
     return NextResponse.json({

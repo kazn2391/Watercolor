@@ -92,7 +92,7 @@ function son(l: [string, RegExp][], t: string): string {
 }
 
 export interface Sonuc { id: string; emin: boolean }
-/** Basligin bolumu. emin=false ise yapay zekaya sorulur; id bos ise hic ipucu yok demektir. */
+/** Basligin bolumu. emin=false ise panelde soru isaretiyle gorunur; id bos ise hic ipucu yok demektir. */
 export function bolumSec(baslik: string, etiketler: string[] = []): Sonuc {
   const ham = ' ' + String(baslik || '').normalize('NFKC').replace(/&#39;|’/g, "'").replace(/&amp;/g, '&').replace(/[\u200b_]/g, ' ').replace(/\s+/g, ' ').toLowerCase() + ' ';
   if (/\b(?:mega|whole ?shop|shop) ?bundle|\b(?:1000|[2-9]\d{2}|\d{4,5})\s*\+|\bwhole shop\b/.test(ham) && !/\b(?:ephemera|envelope)/.test(ham)) return { id: 'paket', emin: true };

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { createPinterestPin } from '@/lib/pinterest-pin';
+import { PIN_DURDU } from '@/lib/pinterest-gunluk';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -13,6 +14,8 @@ export async function GET(req: Request) {
   if (!process.env.CRON_SECRET || adminKey !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  if (PIN_DURDU) return NextResponse.json({ durdu: true });
 
   const boardId = process.env.PINTEREST_DEFAULT_BOARD_ID;
   if (!boardId) {

@@ -110,7 +110,7 @@ export default function ReviewsPage() {
     <div style={{ padding: 16, fontFamily: 'system-ui, sans-serif', maxWidth: 720, margin: '0 auto' }}>
       <h1 style={{ fontSize: 22, marginBottom: 4 }}>Review Cevaplari</h1>
       <p style={{ fontSize: 13, color: '#888', marginBottom: 18 }}>
-        Son 100 review cekilir, her biri icin cevap uretilir. Kopyala, Etsy&apos;de yapistir.
+        Son 100 yorum ve hazır kalıp cevaplar. Yapay zekâ kullanılmaz, yorumlar hiçbir yere gönderilmez. Kopyala, Etsy&apos;de istediğin gibi değiştir.
       </p>
 
       <input
@@ -145,7 +145,7 @@ export default function ReviewsPage() {
           border: 'none', borderRadius: 10, marginBottom: 14,
         }}
       >
-        {loading ? 'Uretiliyor...' : 'Reviewlari Cek ve Cevap Uret'}
+        {loading ? 'Getiriliyor...' : 'Yorumları getir'}
       </button>
 
       {progress && (

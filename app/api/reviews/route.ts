@@ -1,4 +1,3 @@
-import { USTA, claudeJson } from '@/lib/claude-json';
 import { NextResponse } from 'next/server';
 import { getEtsyApiKeyHeader, getEtsyShopId } from '@/lib/etsy-auth';
 
@@ -47,46 +46,28 @@ async function fetchReviews(shopKey: string, limit: number): Promise<Review[]> {
   return all.slice(0, limit);
 }
 
-const TONE_GUIDE = `You write public replies to Etsy reviews for SuzyFlowArt, a watercolor clipart shop run by Suzan and Kursat.
-
-VOICE: warm, human, a little playful. Like a small studio owner who genuinely reads every review. Never corporate, never templated-sounding.
-
-HARD RULES:
-- Max 2 sentences. Etsy review replies are public and short reads better.
-- Never use the buyer's name (we don't have it).
-- Never say "Dear customer" or "Valued customer".
-- Vary the opening - do NOT start every reply the same way.
-- No emojis in low-rating replies. At most one in 5-star replies.
-- Never promise anything we can't deliver.
-
-BY RATING:
-- 5 stars: warm thanks. If the review mentions something specific (colors, cuteness, a project they made), echo THAT specific thing. Invite them back casually.
-- 4 stars: thank them, then warmly ask what would have made it perfect - we actually want to know.
-- 3 stars: acknowledge it fell short, offer direct help, invite them to message us.
-- 1-2 stars: genuine apology, no excuses, offer a concrete fix (re-send files, help with the download, or a refund). Invite them to message us so we can make it right.
-- Empty review text (rating only): keep it very short and friendly, no assumptions about what they thought.
-
-If the review is in a language other than English, reply in THAT language.`;
-
-async function generateReplies(reviews: Review[]): Promise<string[]> {
-  const list = reviews
-    .map((r, i) => {
-      const txt = (r.review || '').trim();
-      return (
-        '[' + i + '] rating=' + r.rating +
-        ' lang=' + (r.language || 'en') +
-        ' text="' + (txt ? txt.replace(/"/g, "'").slice(0, 400) : '(no text)') + '"'
-      );
-    })
-    .join('\n');
-
-  // Musteriye gidecek yazi: usta model yazar
-  const j = await claudeJson(
-    'Write a reply for each review below.\n\n' + list + '\n\nJSON only: {"replies":["one reply per review, same order"]}. No markdown, no preamble.',
-    { system: TONE_GUIDE, maxTokens: 3000, anahtar: 'replies', is: 'Yorum cevabı', model: USTA, efor: 'low', dogru: (x) => Array.isArray(x.replies) && x.replies.length === reviews.length }
-  );
-  if (!Array.isArray(j.replies)) throw new Error('Cevaplar okunamadi, tekrar dene');
-  return j.replies.map((x: any) => String(x));
+// Etsy Kullanim Sartlari 6E (16 Aralik 2026): Etsy'den alinan icerik yapay zekaya verilemez.
+// Bu yuzden cevaplar yildiza gore hazir kaliplardan gelir, yorum hicbir yere gonderilmez.
+const KALIP: Record<string, string[]> = {
+  iyi: [
+    'Thank you so much! It makes our day to know you are happy with your clipart. Have fun creating!',
+    'This made us smile, thank you! We hope your project turns out beautifully.',
+    'So happy you like it! Thank you for taking the time to write to us.',
+    'Thank you for your kind words! We would love to see you again soon.',
+    'Yay, thank you! Wishing you lots of happy crafting hours.',
+    'We really appreciate this, thank you! Enjoy every little drawing in your set.',
+  ],
+  sessiz: ['Thank you so much for the lovely rating!', 'Thank you! Happy crafting!', 'We appreciate it, thank you!', 'Thank you for stopping by our shop!'],
+  dort: [
+    'Thank you so much! If there is anything that would have made it perfect, please send us a message, we would love to know.',
+    'Thank you for the kind rating! Tell us what we could do better and we will gladly work on it.',
+  ],
+  uc: ['Thank you for your honest feedback. Please send us a message and tell us what was missing, we would like to make it right.'],
+  az: ['We are sorry this was not what you hoped for. Please send us a message so we can help with your files and make it right.'],
+};
+function hazirCevap(r: Review, sira: number): string {
+  const l = KALIP[r.rating >= 5 ? ((r.review || '').trim() ? 'iyi' : 'sessiz') : r.rating === 4 ? 'dort' : r.rating === 3 ? 'uc' : 'az'];
+  return l[sira % l.length];
 }
 
 export async function POST(req: Request) {
@@ -122,15 +103,13 @@ export async function POST(req: Request) {
       });
     }
 
-    const replies = await generateReplies(slice);
-
     const items = slice.map((r, i) => ({
       key: String(r.transaction_id || r.listing_id) + '_' + r.create_timestamp,
       listingId: r.listing_id,
       rating: r.rating,
       review: r.review || '',
       date: new Date(r.create_timestamp * 1000).toISOString().slice(0, 10),
-      reply: replies[i] || '',
+      reply: hazirCevap(r, batchStart + i),
     }));
 
     const nextStart = batchStart + slice.length;

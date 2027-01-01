@@ -9,7 +9,7 @@ import { GIZLI_KATEGORILER } from '@/lib/site-metin';
 import ListingCard from '@/components/ListingCard';
 import PinShareButton from '@/components/PinShareButton';
 
-export const revalidate = 86400;
+export const revalidate = 14400; // Etsy sarti: ilan bilgisi 6 saatten eski gosterilmez
 // Bos liste: her urun sayfasi ilk ziyarette uretilip onbellege alinir
 export async function generateStaticParams() { return []; }
 

@@ -1,3 +1,5 @@
+import { revalidatePath } from 'next/cache';
+import { bolumSec } from './bolum-kural';
 import { supabaseAdmin } from './supabase';
 import { etsy, normalizePrice, pickBestImage, normalizeImages, type EtsyListing } from './etsy';
 import { makeSlug } from './slugify';
@@ -37,6 +39,7 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
   let errors = 0;
   let processed = 0;
   const errorMessages: string[] = [];
+  const degisen = new Set<string>();
 
   try {
     // Listeyi SADECE BIR KEZ cek, sonra batch batch isle
@@ -51,8 +54,10 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
 
     // ZAMAN BUTCESI DOLANA KADAR BATCH BATCH DEVAM ET
     while (cursor < total && Date.now() - start < budgetMs) {
-      const slice = allListings.slice(cursor, cursor + BATCH_LIMIT);
-      if (slice.length === 0) break;
+      const dilim = allListings.slice(cursor, cursor + BATCH_LIMIT);
+      if (dilim.length === 0) break;
+      // Ozel portreler clipart degildir: sitedeki "instant download" yazilari onlara uymaz
+      const slice = dilim.filter((l) => bolumSec(l.title).id !== 'portre');
 
       const sliceIds = slice.map((l) => l.listing_id);
 
@@ -66,23 +71,26 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
         }
       }
 
-      for (const l of slice) {
+      const tam = slice.map((l) => { const e = enrichedMap.get(l.listing_id); return e?.images?.length ? { ...l, images: e.images } : l; });
+      for (let i = 0; i < tam.length; i += 50) {
+        const grup = tam.slice(i, i + 50);
         try {
-          const e = enrichedMap.get(l.listing_id);
-          const withImages = e && e.images && e.images.length > 0 ? { ...l, images: e.images } : l;
-          const result = await upsertListing(withImages, slugToCategoryId);
-          if (result === 'added') added++;
-          else if (result === 'updated') updated++;
+          const r = await topluYaz(db, grup, slugToCategoryId, degisen);
+          added += r.added; updated += r.updated;
         } catch (err: any) {
-          errors++;
-          if (errorMessages.length < 15) {
-            errorMessages.push('Listing ' + l.listing_id + ': ' + err.message);
+          // Bir satir bozuksa digerleri beklemesin: teker teker dene
+          for (const l of grup) try {
+            const r = await topluYaz(db, [l], slugToCategoryId, degisen);
+            added += r.added; updated += r.updated;
+          } catch (e2: any) {
+            errors++;
+            if (errorMessages.length < 15) errorMessages.push('Listing ' + l.listing_id + ': ' + e2.message);
           }
         }
       }
 
-      cursor += slice.length;
-      processed += slice.length;
+      cursor += dilim.length;
+      processed += dilim.length;
     }
 
     const hasMore = cursor < total;
@@ -91,7 +99,7 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
     let kapatmaNotu = '';
     if (!hasMore) {
       try {
-        kapatmaNotu = await kapananlariIsaretle(db, allListings.map((l) => l.listing_id));
+        kapatmaNotu = await kapananlariIsaretle(db, allListings.map((l) => l.listing_id), degisen);
       } catch (err: any) {
         kapatmaNotu = 'Kapananlar isaretlenemedi: ' + err.message;
       }
@@ -99,6 +107,7 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
     }
 
     await updateCategoryCounts(db);
+    sayfalariYenile(degisen, !hasMore);
 
     const result: SyncResult = {
       total,
@@ -138,38 +147,57 @@ export async function fullSync(offset = 0, budgetMs = DEFAULT_BUDGET_MS): Promis
   }
 }
 
-async function upsertListing(l: EtsyListing, slugToCategoryId: Map<string, number>): Promise<'added' | 'updated'> {
-  const db = supabaseAdmin();
+/** En cok 50 ilani tek seferde yazar. Icerigi degisenlerin sayfa adreslerini degisen'e koyar. */
+async function topluYaz(db: ReturnType<typeof supabaseAdmin>, l: EtsyListing[], slugToCategoryId: Map<string, number>, degisen: Set<string>): Promise<{ added: number; updated: number }> {
+  const ids = l.map((x) => x.listing_id);
+  const [{ data: eskiler, error: h1 }, { data: bag, error: h2 }] = await Promise.all([
+    db.from('listings').select('id, slug, title, description, price, state, main_image_url, images').in('id', ids),
+    db.from('listing_categories').select('listing_id, category_id').in('listing_id', ids),
+  ]);
+  if (h1 || h2) throw h1 || h2;
+  const eski = new Map<number, any>((eskiler || []).map((x: any) => [Number(x.id), x]));
+  const satirlar = l.map((x) => satir(x, eski.get(x.listing_id)));
+  const { error } = await db.from('listings').upsert(satirlar, { onConflict: 'id' });
+  if (error) throw error;
+  for (const r of satirlar) {
+    const e = eski.get(r.id);
+    if (e && e.state === 'active' && e.slug === r.slug && e.title === r.title && e.description === r.description && Number(e.price) === Number(r.price) && e.main_image_url === r.main_image_url) continue;
+    degisen.add(r.slug);
+    if (e && e.slug !== r.slug) degisen.add(e.slug);
+  }
 
+  // Kategoriler: yalniz fark yazilir, sayfalar bir an bile bos kalmaz
+  const var_ = new Set((bag || []).map((b: any) => Number(b.listing_id) + '|' + Number(b.category_id))), olmali = new Set<string>();
+  for (const x of l) for (const s of inferCategoriesFromTags(x.tags || [], x.title)) { const c = slugToCategoryId.get(s); if (c !== undefined) olmali.add(x.listing_id + '|' + Number(c)); }
+  const ekle = Array.from(olmali).filter((k) => !var_.has(k)).map((k) => { const [a, b] = k.split('|').map(Number); return { listing_id: a, category_id: b }; });
+  const sil = new Map<number, number[]>();
+  var_.forEach((k) => { if (!olmali.has(k)) { const [a, b] = k.split('|').map(Number); sil.set(b, [...(sil.get(b) || []), a]); } });
+  if (ekle.length) { const { error: e } = await db.from('listing_categories').insert(ekle); if (e) throw e; }
+  for (const [kategori, ilan] of Array.from(sil.entries())) { const { error: e } = await db.from('listing_categories').delete().eq('category_id', kategori).in('listing_id', ilan); if (e) throw e; }
+  return { added: l.filter((x) => !eski.has(x.listing_id)).length, updated: l.filter((x) => eski.has(x.listing_id)).length };
+}
+
+function satir(l: EtsyListing, eski?: any) {
   const price = normalizePrice(l.price);
   const originalPrice = l.original_price ? normalizePrice(l.original_price) : null;
   const onSale = !!(originalPrice && price && originalPrice > price);
-  const discountPercent = onSale && originalPrice && price
-    ? Math.round((1 - price / originalPrice) * 100) : null;
-
-  const slug = makeSlug(l.title, l.listing_id);
-  const mainImage = pickBestImage(l.images);
-  const images = normalizeImages(l.images);
   const description = stripHtml(l.description || '').slice(0, 2000);
-  const seoTitle = l.title.slice(0, 60) + ' | Watercolor Clipart';
-  const seoDescription = description.slice(0, 158);
-
-  const { data: existing } = await db.from('listings').select('id').eq('id', l.listing_id).maybeSingle();
-
-  const row = {
+  const resimli = !!l.images?.length;
+  return {
     id: l.listing_id,
-    slug,
+    slug: makeSlug(l.title, l.listing_id),
     title: l.title,
     description,
     price,
     original_price: originalPrice,
     currency_code: l.price?.currency_code || 'USD',
     on_sale: onSale,
-    discount_percent: discountPercent,
+    discount_percent: onSale && originalPrice && price ? Math.round((1 - price / originalPrice) * 100) : null,
     etsy_url: l.url,
     state: l.state,
-    main_image_url: mainImage,
-    images,
+    // Etsy resimleri vermediyse eldeki resimler silinmez
+    main_image_url: resimli ? pickBestImage(l.images) : eski?.main_image_url ?? null,
+    images: resimli ? normalizeImages(l.images) : eski?.images ?? [],
     tags: l.tags || [],
     materials: l.materials || [],
     views: l.views || 0,
@@ -181,31 +209,26 @@ async function upsertListing(l: EtsyListing, slugToCategoryId: Map<string, numbe
     etsy_created_at: new Date(l.creation_timestamp * 1000).toISOString(),
     etsy_updated_at: new Date(l.updated_timestamp * 1000).toISOString(),
     last_synced_at: new Date().toISOString(),
-    seo_title: seoTitle,
-    seo_description: seoDescription,
+    seo_title: l.title.slice(0, 60) + ' | Watercolor Clipart',
+    seo_description: description.slice(0, 158),
     updated_at: new Date().toISOString(),
   };
+}
 
-  const { error } = await db.from('listings').upsert(row, { onConflict: 'id' });
-  if (error) throw error;
-
-  const categorySlugs = inferCategoriesFromTags(l.tags || [], l.title);
-  await db.from('listing_categories').delete().eq('listing_id', l.listing_id);
-
-  const inserts = categorySlugs
-    .map((s) => slugToCategoryId.get(s))
-    .filter((id): id is number => typeof id === 'number')
-    .map((category_id) => ({ listing_id: l.listing_id, category_id }));
-
-  if (inserts.length > 0) {
-    await db.from('listing_categories').insert(inserts);
-  }
-  return existing ? 'updated' : 'added';
+/** Degisen sayfalar hemen yenilenir: eski ad ve fiyat bir sonraki ziyareti beklemez. */
+function sayfalariYenile(degisen: Set<string>, liste: boolean): void {
+  try {
+    degisen.forEach((s) => revalidatePath('/listing/' + s));
+    if (!degisen.size && !liste) return;
+    for (const y of ['/', '/shop', '/categories']) revalidatePath(y);
+    revalidatePath('/[category]', 'page');
+    revalidatePath('/[category]/[page]', 'page');
+  } catch (e) { console.error('[esitleme] sayfa yenileme', e); }
 }
 
 // Etsy'nin aktif listesinde olmayan urunleri 'inactive' yapar. Silmez:
 // urun Etsy'de tekrar acilirsa sonraki senkron kendiliginden geri getirir.
-async function kapananlariIsaretle(db: ReturnType<typeof supabaseAdmin>, aktifIdler: number[]): Promise<string> {
+async function kapananlariIsaretle(db: ReturnType<typeof supabaseAdmin>, aktifIdler: number[], degisen: Set<string>): Promise<string> {
   const aktif = new Set(aktifIdler.map(Number));
 
   // Emniyet: Etsy'nin soyledigi toplam ile cekilen liste uyusmuyorsa dokunma
@@ -214,12 +237,12 @@ async function kapananlariIsaretle(db: ReturnType<typeof supabaseAdmin>, aktifId
     return 'Liste eksik gorundu (' + aktif.size + '/' + etsyToplam + '), kapatma atlandi';
   }
 
-  const sitede: number[] = [];
+  const sitede: number[] = [], adres = new Map<number, string>();
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('listings').select('id').eq('state', 'active')
+    const { data, error } = await db.from('listings').select('id, slug').eq('state', 'active')
       .order('id').range(from, from + 999);
     if (error) throw error;
-    sitede.push(...(data || []).map((r: any) => Number(r.id)));
+    for (const r of data || []) { sitede.push(Number(r.id)); adres.set(Number(r.id), r.slug); }
     if (!data || data.length < 1000) break;
   }
 
@@ -234,6 +257,7 @@ async function kapananlariIsaretle(db: ReturnType<typeof supabaseAdmin>, aktifId
       .in('id', kapanan.slice(i, i + 100));
     if (error) throw error;
   }
+  kapanan.forEach((id) => degisen.add(adres.get(id)!));
   return 'Etsy\'de kapanmis ' + kapanan.length + ' urun sitede de kapatildi';
 }
 

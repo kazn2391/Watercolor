@@ -16,6 +16,8 @@ import { PEMBE, SIYAH, YESIL, kutu, sigdir, temizle } from './kapak';
 // etsy_jobs: pin_ayar | pinp_<gun>_<sira> (bekliyor, calisiyor, paylasildi, gecildi, hata) | ping_<gun> kilit
 // =====================================================================
 
+/** Etsy API sartlari (Kasim 2026) baglantinin pazarlama platformlarina baglanmasini yasaklar; liste Etsy'den geldigi icin durdu. Resim ve ad Drive'dan gelince false yapilir. */
+export const PIN_DURDU: boolean = true;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.watercolorclipart.org';
 export interface PinAyar { adet: number; otomatik: boolean; hedef: 'etsy' | 'site' }
 const VARSAYILAN: PinAyar = { adet: 4, otomatik: false, hedef: 'etsy' };
@@ -80,6 +82,7 @@ const duz = (x: any, n: number) => String(x || '').replace(/[#<>"]/g, '').replac
 
 /** Gunun listesini bir kez hazirlar. yeniden: bekleyenlerin yerine yenilerini koyar. */
 export async function gunHazirla(yeniden = false): Promise<number> {
+  if (PIN_DURDU) throw new Error('Pinterest paylaşımı durduruldu');
   const gun = bugun(), db = supabaseAdmin(), ayar = await pinAyarOku();
   const var_ = await pinleriOku(gun);
   const biten = var_.filter((x) => x.status === 'paylasildi' || x.status === 'calisiyor').length;
@@ -190,6 +193,7 @@ async function panoBul(ad: string): Promise<string> {
 
 /** Siradaki bekleyeni Pinterest'e kendisi koyar (yalniz otomatik acikken cagrilir). */
 export async function siradakiniPaylas(): Promise<string> {
+  if (PIN_DURDU) return 'durduruldu';
   const a = await pinAyarOku();
   const x = (await pinleriOku(bugun())).find((r) => r.status === 'bekliyor');
   if (!x) return 'bekleyen yok';

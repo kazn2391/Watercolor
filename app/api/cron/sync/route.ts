@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
 import { fullSync } from '@/lib/sync';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,11 @@ export async function GET(req: Request) {
 
   try {
     const result = await fullSync(offset);
+    // Kendiliginden calisirken sure yetmediyse kaldigi yerden surer (elle calistirmada sayfa kendisi surdurur)
+    if (isVercelCron && result.hasMore && result.nextOffset > offset) {
+      const site = process.env.URET_SITE_URL || 'https://www.watercolorclipart.org';
+      waitUntil(fetch(site + '/api/cron/sync?offset=' + result.nextOffset, { headers: { authorization: 'Bearer ' + cronSecret }, cache: 'no-store', signal: AbortSignal.timeout(5000) }).catch(() => {}));
+    }
     return NextResponse.json({ success: true, ...result });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
