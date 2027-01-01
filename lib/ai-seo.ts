@@ -1,5 +1,6 @@
 import { HIZLI, USTA, claudeJson } from './claude-json';
 import { takimAd, takimBaslik, takimBul, takimEtiket, takimNotu } from './takim-liste';
+import { ozelBaslik, ozelBul, ozelSeo } from './ozel-liste';
 import { RUHLAR, basliktanKonu, bayramKelime, etiketKur } from './etiket';
 
 interface SeoInput {
@@ -15,6 +16,7 @@ interface SeoInput {
   kelime?: string; // konu bulmadan gelen ana arama kelimesi (dog)
   cins?: string; // dar kelime (dachshund)
   takim?: string; // takim seti: baslik ve ana etiketler koddan gelir
+  ozel?: string; // kadin ya da soyut set: ayni sekilde
   usta?: boolean; // yaziyi pahali model yazsin
 }
 
@@ -74,7 +76,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   const pngBoost = input.hasPngSubfolder === true;
   const formatToken = pngBoost ? 'PNG' : 'JPG';
   const isLineArt = input.productType === 'line_art';
-  const takim = isLineArt ? undefined : takimBul(input.takim);
+  const takim = isLineArt ? undefined : takimBul(input.takim), ozel = isLineArt ? undefined : ozelBul(input.ozel);
 
   const colorList = 'Beige, Black, Blue, Bronze, Brown, Clear, Copper, Gold, Gray, Green, Orange, Pink, Purple, Rainbow, Red, Rose gold, Silver, White, Yellow';
   const subjectList = 'Abstract and geometric, Animal, Anime and cartoon, Architecture and cityscape, Beach and tropical, Comics and manga, Fantasy and Sci Fi, Fashion, Flowers, Food and drink, Geography and locale, Horror and gothic, Humorous saying, Inspirational saying, Landscape and scenery, Love and friendship, Military, Music, Nautical, Patriotic and flags, People and portrait, Pet portrait, Phrase and saying, Plants and trees, Religious, Science and tech, Sports and fitness, Stars and celestial, Steampunk, Travel and transportation, Western and cowboy, Zodiac';
@@ -334,6 +336,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
       : '2. Choose the VIBE (= mood) using the VIBE SELECTION decision guide. Animals with comic faces or doing human activities = FUNNY.',
     !isLineArt && input.kelime ? 'MAIN SEARCH WORD chosen from search data: "' + input.kelime + '". Use it as "subject" and in title Slot 1.' + (input.cins ? ' The set shows one kind: "' + input.cins + '". Use it as "kind"; Slot 1 names both when they differ, for example "30 Dachshund Dog Clipart".' : '') : '',
     takim ? 'THIS SET IS ONE MATCHING FAMILY called "' + takimAd(takim) + '": dressed ' + takim.cogul + ' standing upright, one per picture, same colors (' + takim.palet + '), made to be printed, cut out and glued like paper dolls. mood = vintage. ' + (takim.bayram ? 'It is seasonal: holiday ' + takim.bayram + '.' : 'It is NOT seasonal: holiday none.') + ' Occasion none. The system writes the title. In the description call them "paper dolls" 2-3 times, name the family once, mention junk journals and fussy cutting. Do not promise printable sheets, backgrounds, spare clothes or printed items. The 8 tag phrases: what these characters wear, hold or do, for example "baker dog png", "vintage animals".' : '',
+    ozel ? ozelSeo(ozel) : '',
     '3. Check if this is SEASONAL (christmas, halloween, easter, valentine, thanksgiving, birthday, wedding). If yes, the theme word goes in Slot 1 of the title.',
     '4. Hit ALL 4 buyer personas with different keyword angles',
     '5. Follow ALL the title and tag rules with ZERO compromise',
@@ -364,11 +367,12 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
   const parsed: SeoOutput & { subject?: string; kind?: string; mood?: string } = await claudeJson(userMsg, {
     system: rules, maxTokens: 2500, anahtar: 'tags', is: 'Başlık, etiket, açıklama', model: input.usta ? USTA : HIZLI, efor: input.usta ? 'low' : 'medium',
     // Eksik yazi ilana gitmesin: siradaki model yazar
-    dogru: (j) => (!!takim || String(j.title || '').length >= 30) && Array.isArray(j.tags) && j.tags.length >= (isLineArt ? 13 : 6) && String(j.description || '').length >= 500,
+    dogru: (j) => (!!takim || !!ozel || String(j.title || '').length >= 30) && Array.isArray(j.tags) && j.tags.length >= (isLineArt ? 13 : 6) && String(j.description || '').length >= 500,
   });
 
   if (typeof parsed.title !== 'string') parsed.title = '';
   if (takim) { parsed.title = takimBaslik(takim, input.fileCount, pngBoost); parsed.mood = 'vintage'; parsed.holiday = takim.bayram || 'none'; parsed.occasion = 'none'; }
+  if (ozel) { parsed.title = ozelBaslik(ozel, input.fileCount, pngBoost); parsed.mood = ozel.ruh; parsed.holiday = 'none'; parsed.occasion = 'none'; }
 
   // Yasakli iddia temizligi - AI disclosure ile celisen el yapimi iddialari
   // Etsy Ekim 2026 politikasi: AI isini el yapimi gibi gostermek ihlal
@@ -415,7 +419,7 @@ export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
     // Iskelet koddan, olculmus aramalara gore: lib/etiket.ts
     parsed.tags = etiketKur({
       ai: parsed.tags, konu: input.kelime || parsed.subject || basliktanKonu(parsed.title), cins: input.cins || parsed.kind,
-      ruh: parsed.mood, bayram: bayramKelime(parsed.holiday, parsed.occasion), png: pngBoost, once: takim ? takimEtiket(takim) : [],
+      ruh: parsed.mood, bayram: bayramKelime(parsed.holiday, parsed.occasion), png: pngBoost, once: takim ? takimEtiket(takim) : ozel ? ozel.etiket : [], sade: !!ozel,
     });
   } else {
     const blockedTagPatterns = [

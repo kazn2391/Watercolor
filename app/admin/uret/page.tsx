@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARANANLAR, TARIH } from '@/lib/konu-liste';
-import { KADINLAR, KADIN_RESIM } from '@/lib/kadin-liste';
+import { DENEMELER, OZEL_SETLER, denemeResim } from '@/lib/ozel-liste';
 import { TAKIMLAR, TAKIM_FIYAT } from '@/lib/takim-liste';
 
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
@@ -283,17 +283,29 @@ export default function UretSayfasi() {
             ))}
           </div>
         </div>
-        <div style={{ background: '#fff0fa', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-          <b style={{ fontSize: 15 }}>Kadın denemesi</b>
-          <p style={{ fontSize: 13, color: '#666', margin: '4px 0 10px' }}>{KADIN_RESIM.length} örnek resim: {KADINLAR.map((t) => t.tr.toLowerCase() + ' ' + t.resimler.length).join(', ')}. Yalnız bakmak için, Etsy’ye gitmez. Yaklaşık 5 sent.</p>
-          <button style={{ ...dugme(PEMBE, '#0b0b0b'), width: '100%' }} disabled={!!is || !v.falVar} onClick={() => yap('kadin', { is: 'kadin_deneme' }, (d) => setiAc(d.setId))}>{is === 'kadin' ? 'Başlıyor…' : 'Kadın denemesi çiz'}</button>
-        </div>
+        {([
+          ['kadin', 'Kadın seti', 'Beğendiğin tarzda 30’luk set. Birine bas, aşağıya eklenir, sonra “35 resim çiz”. En çok fırsat dua eden kadında, ocak en yoğun ay.', ''],
+          ['soyut', 'Soyut sulu boya seti', 'Çiçekli, lekeli, tek gözü parlayan portreler (abstract). Önce denemeyi çiz, beğenirsen bir hayvana bas.', 'deneme_soyut'],
+        ] as const).map(([grup, ad, yazi, deneme]) => (
+          <div key={grup} style={{ background: '#fff0fa', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+            <b style={{ fontSize: 15 }}>{ad}</b>
+            <p style={{ fontSize: 13, color: '#666', margin: '4px 0 10px' }}>{yazi}</p>
+            {deneme && <button style={{ ...dugme(PEMBE, '#0b0b0b'), width: '100%', marginBottom: 8 }} disabled={!!is || !v.falVar} onClick={() => yap(deneme, { is: 'ozel_deneme', id: deneme }, (d) => setiAc(d.setId))}>{is === deneme ? 'Başlıyor…' : DENEMELER[deneme].ad + ' çiz (' + denemeResim(deneme).length + ' resim, 5 sent)'}</button>}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {OZEL_SETLER.filter((t) => t.grup === grup).map((t) => (
+                <button key={t.id} disabled={!!is} onClick={() => yap('o_' + t.id, { is: 'ozel_ekle', id: t.id }, () => setMesaj(t.tr + ' seti aşağıya eklendi. “35 resim çiz”e bas.'))} style={{ minHeight: 44, padding: '6px 12px', background: '#fff', color: '#0b0b0b', border: '1px solid #ddd', borderRadius: 10, fontSize: 15 }}>
+                  {is === 'o_' + t.id ? 'Ekleniyor…' : t.tr}{v.konular.konular.some((k: any) => k.ozel === t.id && k.durum === 'uretildi') ? ' ✓' : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         {konular.map((k: any) => (
           <div key={k.id} style={{ borderTop: '1px solid #eee', padding: '12px 0' }}>
             <b>{k.ad}</b> {k.durum === 'onayli' && <span style={{ background: YESIL, borderRadius: 6, padding: '1px 7px', fontSize: 12 }}>onaylı</span>}
             <div style={{ fontSize: 14, color: '#555', margin: '4px 0' }}>{k.neden}</div>
             <div style={{ fontSize: 13, color: '#888', marginBottom: 8 }}>
-              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.takim ? 'Takım seti' : (k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
+              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.takim ? 'Takım seti' : k.ozel ? (k.ozel.startsWith('s_') ? 'Soyut set' : 'Kadın seti') : (k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id }, (d) => setiAc(d.setId))}>35 resim çiz</button>

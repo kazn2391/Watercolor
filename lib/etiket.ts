@@ -17,7 +17,8 @@ export interface EtiketGirdi {
   ruh?: string; // funny, cute...
   bayram?: string; // easter, christmas...
   png: boolean;
-  once?: string[]; // takim setinde: paper dolls, dog paper doll, fussy cut
+  once?: string[]; // takim ve ozel setlerde sabit etiketler: paper dolls, praying clipart...
+  sade?: boolean; // zarif set: 'cute animals' dolgu olarak girmez
 }
 
 const EN_UZUN = 20;
@@ -74,6 +75,6 @@ export function etiketKur(g: EtiketGirdi): string[] {
     if (!ZAYIF.test(y) && !YASAK.test(y) && !son.some((z) => iz(z) === iz(y))) ekle(y);
   }
   son.forEach((x) => ekle(x));
-  for (const x of ['scrapbook clipart', 'card making', g.png ? 'commercial use png' : 'printable clipart', 'sticker clipart', 'cute animals', 'party clipart', 'mug design', 'planner stickers']) ekle(x);
+  for (const x of ['scrapbook clipart', 'card making', g.png ? 'commercial use png' : 'printable clipart', 'sticker clipart', g.sade ? 'greeting card art' : 'cute animals', 'party clipart', 'mug design', 'planner stickers']) ekle(x);
   return o;
 }

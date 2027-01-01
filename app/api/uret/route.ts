@@ -1,3 +1,4 @@
+import { denemeResim } from '@/lib/ozel-liste';
 import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { krediOzeti } from '@/lib/harcama';
@@ -11,8 +12,8 @@ import {
   konularYaz,
   konuSec,
   takimKonu,
-  kadinKonu,
-  KADIN_ADET,
+  denemeKonu,
+  ozelKonu,
   setAc,
   setCiz,
   setleriOku,
@@ -133,8 +134,16 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      case 'kadin_deneme': {
-        const setId = await setAc(kadinKonu(), KADIN_ADET);
+      case 'ozel_ekle': {
+        const k = ozelKonu(String(g.id || ''));
+        const v = await konularOku();
+        if (v.konular.some((x) => x.ozel === k.ozel && (x.durum === 'bekliyor' || x.durum === 'onayli'))) return hata('Bu set zaten aşağıda, listede duruyor');
+        await konularYaz({ tarih: v.tarih, konular: [k, ...v.konular] });
+        return NextResponse.json({ ok: true });
+      }
+
+      case 'ozel_deneme': {
+        const id = String(g.id || ''), setId = await setAc(denemeKonu(id), denemeResim(id).length);
         waitUntil(setCiz(setId));
         return NextResponse.json({ setId });
       }

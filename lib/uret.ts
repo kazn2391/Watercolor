@@ -5,7 +5,7 @@ import { HIZLI, USTA, claudeJson } from './claude-json';
 import { yuvaSec, yuvaTek } from './konu-liste';
 import { kapakYap } from './kapak';
 import { takimKapak, takimGorsel } from './takim';
-import { KADIN_RESIM } from './kadin-liste';
+import { denemeBul, denemeResim, ozelBaslik, ozelBul, ozelPrompt, ozelSoru } from './ozel-liste';
 import { TAKIM_FIYAT, takimAd, takimBul, takimPrompt, takimSoru } from './takim-liste';
 import { kapakIcinSec } from './kapak-sec';
 import { webhookImza } from './uret-yetki';
@@ -78,7 +78,7 @@ export interface Konu {
   kelime?: string; // Etsy'de aranan ana kelime (dog), basliga ve etiketlere girer
   cins?: string; // dar kelime (dachshund)
   takim?: string; // takim seti (lib/takim-liste.ts): giyinik, ayakta, ayni aileden karakterler
-  kadin?: boolean; // kadin denemesi (lib/kadin-liste.ts): hazir tarifler aynen cizilir
+  ozel?: string; // kadin ya da soyut set (lib/ozel-liste.ts); 'deneme_...': 8 resimlik ornek, hazir tarifler aynen cizilir
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
 }
 
@@ -235,7 +235,7 @@ export async function konuSec(istek: string = ''): Promise<Konu[]> {
   });
   if (konular.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
   // Onaylanmis ama henuz cizilmemis konular kaybolmasin; tek kelimeyle aramada bekleyenler de kalir
-  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || ((istek || k.takim) && k.durum === 'bekliyor'));
+  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || ((istek || k.takim || k.ozel) && k.durum === 'bekliyor'));
   await konularYaz({ tarih: simdi(), konular: istek ? [...konular, ...kalan] : [...kalan, ...konular] });
   await satirYaz('uret_pazar', 'done', { verilen: [...konular.map((k) => k.ad), ...verilen].slice(0, 80), sayac });
   return konular;
@@ -253,15 +253,24 @@ export function takimKonu(id: string): Konu {
   };
 }
 
-/** Kadin denemesi: 8 hazir tarif, yalniz ornek. Konu listesine girmez, 10 resimden az oldugu icin taslagi acilmaz. */
-export function kadinKonu(): Konu {
+/** Kadin ya da soyut set konusu: adi, kapagi ve tarifi listeden gelir, yapay zeka harcamaz. */
+export function ozelKonu(id: string): Konu {
+  const t = ozelBul(id);
+  if (!t) throw new Error('Bu set listede yok');
   return {
-    id: Date.now().toString(36) + '_k', ad: 'Kadın denemesi', satir1: 'PRAYING WOMEN', satir2: 'CLIPART',
-    tarif: 'Elegant watercolor clipart of grown women: praying women, floral faces, line art profile, women with flowers',
-    neden: '', tarz: 'suluboya', model: 'zimage', tek: false, kelime: 'praying', kadin: true, durum: 'bekliyor',
+    id: Date.now().toString(36) + '_k', ad: (t.grup === 'soyut' ? 'Soyut ' + t.tr.toLowerCase() : t.tr) + ' seti', satir1: t.satir1, satir2: t.satir2,
+    tarif: (t.grup === 'soyut' ? 'Abstract watercolor splash portraits with flowers and ink lines: ' : 'Elegant ' + (t.cizgi ? 'ink line art' : 'watercolor') + ' clipart of ') + t.kim,
+    neden: 'Etsy başlığı: ' + ozelBaslik(t, SATILAN, true),
+    tarz: t.cizgi ? 'murekkep' : 'suluboya', model: 'zimage', tek: false, kelime: t.kelime, ozel: t.id, durum: 'bekliyor',
   };
 }
-export const KADIN_ADET = KADIN_RESIM.length;
+
+/** 8 resimlik deneme: yalniz ornek. Konu listesine girmez, 10 resimden az oldugu icin taslagi acilmaz. */
+export function denemeKonu(id: string): Konu {
+  const d = denemeBul(id);
+  if (!d) throw new Error('Böyle bir deneme yok');
+  return { id: Date.now().toString(36) + '_d', ad: d.ad, satir1: d.satir1, satir2: 'CLIPART', tarif: d.tarif, neden: '', tarz: 'suluboya', model: 'zimage', tek: false, ozel: id, durum: 'bekliyor' };
+}
 
 // ---------------------------------------------------------------- 2) sahneler
 const TARZ_SULUBOYA =
@@ -274,9 +283,9 @@ const SON =
   'Whole subject fully visible, centered with wide empty margins, isolated on a plain pure white background, no text, no letters, no frame, no watermark.';
 
 async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; sahneler: { tr: string; en: string }[] }> {
-  if (konu.kadin) return { karakter: '', sahneler: KADIN_RESIM.slice(0, adet) };
-  const tek = tekMi(konu), takim = takimBul(konu.takim);
-  const soru = takim ? takimSoru(takim, adet) :
+  if (denemeBul(konu.ozel)) return { karakter: '', sahneler: denemeResim(konu.ozel).slice(0, adet) };
+  const tek = tekMi(konu), takim = takimBul(konu.takim), ozel = ozelBul(konu.ozel);
+  const soru = takim ? takimSoru(takim, adet) : ozel ? ozelSoru(ozel, adet) :
     'Write ' + adet + ' clearly different clipart scenes for one Etsy set.\nTheme: ' + konu.tarif + '\n' +
     (tek
       ? 'One recurring character appears in every scene. "karakter": an exact, short English description of it (species, fur colors, markings, one signature accessory). Do not repeat that description inside the scenes, call it "the character". In about 6 scenes show 2 to 5 of them together.\n'
@@ -290,17 +299,19 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
     return iyi.size >= (adet > 10 ? adet - 2 : adet);
   };
   const usta = (await ayarOku()).usta;
-  const j = await claudeJson(soru, { maxTokens: takim ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma', model: usta ? USTA : HIZLI, efor: usta ? 'low' : 'medium', dogru });
+  const j = await claudeJson(soru, { maxTokens: takim || ozel ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma', model: usta ? USTA : HIZLI, efor: usta ? 'low' : 'medium', dogru });
   const sahneler = (Array.isArray(j.sahneler) ? j.sahneler : [])
     .filter((s: any) => s && s.en && !yasakMi(s.en))
     .slice(0, adet)
     .map((s: any) => ({ tr: String(s.tr || '').slice(0, 80), en: String(s.en).slice(0, 500) }));
   if (sahneler.length < Math.min(3, adet)) throw new Error('Sahne yazilamadi, tekrar dene');
-  return { karakter: takim ? '' : String(j.karakter || '').slice(0, 400), sahneler };
+  return { karakter: takim || ozel ? '' : String(j.karakter || '').slice(0, 400), sahneler };
 }
 
 function promptKur(konu: Konu, karakter: string, sahne: string): string {
-  if (konu.kadin) return sahne;
+  if (denemeBul(konu.ozel)) return sahne;
+  const ozel = ozelBul(konu.ozel);
+  if (ozel) return ozelPrompt(ozel, sahne);
   const takim = takimBul(konu.takim);
   if (takim) return takimPrompt(takim, sahne);
   return [
@@ -840,6 +851,7 @@ export async function setDosyalari(setId: string) {
     kelime: String(s.result.konu.kelime || ''),
     cins: String(s.result.konu.cins || ''),
     takim: String(s.result.konu.takim || ''),
+    ozel: ozelBul(s.result.konu.ozel)?.id || '',
     png: satista.length > 0 && satista.every((x) => x.result.pngId),
     resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no), mimeType: 'image/jpeg' })),
   };

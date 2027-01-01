@@ -457,6 +457,7 @@ export async function POST(req: Request) {
       kelime: uretSet?.kelime || '',
       cins: uretSet?.cins || '',
       takim: uretSet?.takim || '',
+      ozel: uretSet?.ozel || '',
       usta: uretSet ? (await ayarOku()).usta : false,
     });
     if (uretSet && uretSet.hareketAdet > 0) {
