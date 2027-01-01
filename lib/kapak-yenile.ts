@@ -194,7 +194,7 @@ export async function kapakDuzelt(id: string, y: { satir1?: string; satir2?: str
 }
 
 // ---------------------------------------------------------------- Etsy'de degistir / geri al
-async function birinciYap(r: any, ek: (f: FormData) => void): Promise<number> {
+export async function birinciYap(r: any, ek: (f: FormData) => void): Promise<number> {
   return withEtsyTokenRetry(r.dukkan, async (t) => {
     const f = new FormData();
     ek(f);
@@ -204,7 +204,7 @@ async function birinciYap(r: any, ek: (f: FormData) => void): Promise<number> {
     return Number(d.listing_image_id) || 0;
   });
 }
-const dosyaEkle = (b: Buffer, alt: string) => (f: FormData) => { f.append('image', new Blob([new Uint8Array(b)], { type: 'image/jpeg' }), 'cover.jpg'); f.append('alt_text', alt); };
+export const dosyaEkle = (b: Buffer, alt: string) => (f: FormData) => { f.append('image', new Blob([new Uint8Array(b)], { type: 'image/jpeg' }), 'cover.jpg'); f.append('alt_text', alt); };
 const altYazi = (r: any) => (r.baslik.split(/[|:–]/)[0].trim() + ', clipart set preview').slice(0, 250);
 
 export async function kapakKoy(id: string): Promise<void> {

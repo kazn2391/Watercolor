@@ -240,7 +240,7 @@ export async function ilanCikar(id: string): Promise<void> {
 
 // ---------------------------------------------------------------- Etsy
 const bas_ = (t: string) => ({ Authorization: 'Bearer ' + t, 'x-api-key': getEtsyApiKeyHeader() });
-async function yaziKoy(r: any, y: { title?: string; tags?: string[]; description?: string }): Promise<void> {
+export async function yaziKoy(r: any, y: { title?: string; tags?: string[]; description?: string }): Promise<void> {
   await withEtsyTokenRetry(r.dukkan, async (t) => {
     const b = new URLSearchParams();
     if (y.title !== undefined) b.append('title', y.title);
@@ -249,17 +249,17 @@ async function yaziKoy(r: any, y: { title?: string; tags?: string[]; description
     await cevap(await fetch(API + '/shops/' + getEtsyShopId(r.dukkan) + '/listings/' + r.listingId, { method: 'PATCH', headers: { ...bas_(t), 'Content-Type': 'application/x-www-form-urlencoded' }, body: b.toString() }));
   });
 }
-async function videoNo(r: any): Promise<number> {
+export async function videoNo(r: any): Promise<number> {
   return withEtsyTokenRetry(r.dukkan, async (t) => {
     const d = await cevap(await fetch(API + '/listings/' + r.listingId + '/videos', { headers: bas_(t), cache: 'no-store' }));
     return Number((d.results || []).find((v: any) => !v.video_state || v.video_state === 'active')?.video_id) || 0;
   });
 }
-const videoSil = (r: any, no: number) => withEtsyTokenRetry(r.dukkan, async (t) => {
+export const videoSil = (r: any, no: number) => withEtsyTokenRetry(r.dukkan, async (t) => {
   const s = await fetch(API + '/shops/' + getEtsyShopId(r.dukkan) + '/listings/' + r.listingId + '/videos/' + no, { method: 'DELETE', headers: bas_(t) });
   if (!s.ok && s.status !== 404) throw new Error('Etsy ' + s.status + ': ' + (await s.text()).slice(0, 150));
 });
-const videoKoy = (r: any, ek: (f: FormData) => void) => withEtsyTokenRetry(r.dukkan, async (t) => {
+export const videoKoy = (r: any, ek: (f: FormData) => void) => withEtsyTokenRetry(r.dukkan, async (t) => {
   const f = new FormData();
   ek(f);
   const d = await cevap(await fetch(API + '/shops/' + getEtsyShopId(r.dukkan) + '/listings/' + r.listingId + '/videos', { method: 'POST', headers: bas_(t), body: f }));

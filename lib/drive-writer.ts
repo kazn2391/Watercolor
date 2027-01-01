@@ -146,6 +146,33 @@ export async function serviceKlasorler(): Promise<DriveKlasor[]> {
   return hepsi;
 }
 
+/** Sistemin gordugu butun resimlerin yalniz klasoru ve turu. Gercek sayim icin: 50 binden fazla satir, 6 koldan okunur. */
+export async function serviceResimSayimi(): Promise<{ ust: string; tur: string }[]> {
+  const drive = getDrive(), o: { ust: string; tur: string }[] = [], aralik: [string, string][] = [];
+  // Drive tek kolda yavas: iki haftalik dilimler ayni anda okunur
+  for (let t = Date.UTC(2024, 0, 1), son = Date.now() + 86400000; t < son; t += 14 * 86400000) aralik.push([new Date(t).toISOString().slice(0, 19), new Date(t + 14 * 86400000).toISOString().slice(0, 19)]);
+  aralik.unshift(['1970-01-01T00:00:00', aralik[0][0]]);
+  let sira = 0;
+  await Promise.all([0, 1, 2, 3, 4, 5].map(async () => {
+    while (sira < aralik.length) {
+      const [a, b] = aralik[sira++];
+      let pageToken: string | undefined;
+      do {
+        let r: any;
+        for (let d = 0; ; d++) {
+          try {
+            r = await drive.files.list({ q: "mimeType contains 'image/' and trashed=false and createdTime >= '" + a + "' and createdTime < '" + b + "'", fields: 'nextPageToken, files(mimeType, parents)', pageSize: 1000, pageToken });
+            break;
+          } catch (e: any) { if (d >= 4) throw e; await new Promise((z) => setTimeout(z, 1000 * 2 ** d)); }
+        }
+        for (const f of r.data.files || []) if (f.parents?.[0]) o.push({ ust: f.parents[0], tur: String(f.mimeType || '').replace('image/', '') });
+        pageToken = r.data.nextPageToken || undefined;
+      } while (pageToken);
+    }
+  }));
+  return o;
+}
+
 /** Klasor acar (icinde dosya olmadigi icin servis hesabinin kotasini harcamaz). */
 export async function serviceKlasorAc(ad: string, parentId: string): Promise<string> {
   const r = await getDrive().files.create({

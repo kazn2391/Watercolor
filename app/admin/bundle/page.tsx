@@ -5,6 +5,7 @@ import { gonder, istek } from './istek';
 import Ana from './ana';
 import Resimler from './resimler';
 import Video from './video';
+import Whole from './whole';
 
 const PW_KEY = 'suzy_uret_pw'; // Uret sayfasiyla ayni sifre
 const PEMBE = '#c2187f';
@@ -84,6 +85,7 @@ export default function BundleSayfasi() {
       <h1 style={{ fontSize: 24, margin: '6px 4px 4px' }}>Bundle yap</h1>
       <p style={{ margin: '0 4px 12px', fontSize: 14, color: '#555' }}>Drive’da {say(d.toplamSet)} set, yaklaşık {say(d.toplamCizim)} çizim. Setlerin yeri değişmez, yalnız kısayol konur.</p>
       {mesaj && <div role="status" style={{ ...kart, background: '#fff7d6', position: 'sticky', top: 60, zIndex: 5 }}>{mesaj}</div>}
+      <Whole pw={pw} />
       {d.paketler.map((k: any) => {
         const benim = is.startsWith(k.id) && ['dene', 'diz', 'taslak', 'unut'].includes(is.slice(k.id.length));
         return (

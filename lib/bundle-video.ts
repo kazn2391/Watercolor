@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { kenarda } from './bundle-ana';
 import { type Bundle } from './bundle-liste';
 import { grupAdi, gruplar, kutucuk, sec } from './bundle-resim';
 import { serviceKisayollar } from './drive-writer';
@@ -12,7 +13,7 @@ import { B, type Ham, type Parca, kis, kodla, koy, parca } from './video-arac';
 // Yapay zeka cagrisi yok, para harcamaz.
 // =====================================================================
 
-export interface BundleVideoGirdi { kapak: Buffer; konu: string; vaat: number; yalnizPng?: boolean; gruplar: string[]; cizim: Buffer[] }
+export interface BundleVideoGirdi { kapak: Buffer; konu: string; vaat: number; yalnizPng?: boolean; gruplar: string[]; cizim: Buffer[]; grupBaslik?: string; altYazi?: string }
 const KAC = 10; // yazilar one ciksin diye az cizim yeter
 
 const svg = (ic: string, w = B, h = B) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + ic + '</svg>'));
@@ -36,7 +37,8 @@ export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
 
   // Karakterler: beyaz zeminli cizimler kesilir, dolu zeminli olanlar yuvarlak koseli kart olur
   const karakter = async (x: Buffer, w: number, y: number): Promise<Parca> => {
-    if (await zeminTemiz(x)) try {
+    // Kenarda yarim kalan cizim kesilmez, kart olur: duz kesik kenari havada durmaz
+    if ((await zeminTemiz(x)) && !(await kenarda(x)).yan) try {
       const k = await zeminiKes(x, 700), o = Math.min(w / k.w, y / k.h);
       if (k.w * k.h > 40000) return await parca(sharp(k.data).resize(Math.round(k.w * o), Math.round(k.h * o), { fit: 'fill' }));
     } catch (e) { /* kart olarak konur */ }
@@ -67,7 +69,7 @@ export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
       const w = l.length * adim;
       serit.push({ w, d: await sharp({ create: { width: w, height: K, channels: 3, background: LILA } }).composite(l.map((input, i) => ({ input, left: i * adim + A / 2, top: 0 }))).removeAlpha().raw().toBuffer() });
     }
-    const alt = await yazi(g.konu, 165, YESIL, SIYAH, -1.5), kuc = await yazi('IN ONE MEGA BUNDLE', 100, SIYAH, '#ffffff', 1);
+    const alt = await yazi(g.konu, 165, YESIL, SIYAH, -1.5), kuc = await yazi(g.altYazi || 'IN ONE MEGA BUNDLE', 100, SIYAH, '#ffffff', 1);
     const sayac = new Map<number, Parca>();
     sahneler.push({
       sure: 2.7, ciz: async (t) => {
@@ -119,7 +121,7 @@ export async function bundleVideoYap(g: BundleVideoGirdi): Promise<Buffer> {
   // --- 5) alt klasorlerin adlari: sirayla dolar
   {
     const l = g.gruplar.slice(0, 14).map((x) => grupAdi(x)), adim = Math.min(118, 846 / l.length);
-    const bas = await yazi(l.length + ' SORTED FOLDERS', 160, PEMBE, SIYAH, -1);
+    const bas = await yazi(g.grupBaslik || l.length + ' SORTED FOLDERS', 160, PEMBE, SIYAH, -1);
     // Butun adlar alt alta ve ayni boyda: telefonda okunacak kadar buyuk
     const boy = Math.min(94, adim * 0.86, ...l.map((x) => sigdir(x, 100, 850)));
     const ad = await Promise.all(l.map(async (x, i) => ({ p: await parca(svg(kutu(x, B / 2, 20, boy, i % 2 ? '#ffffff' : YESIL, SIYAH, 0).svg, B, Math.ceil(boy * 1.3 + 40))), x: 0, y: 188 + i * adim })));

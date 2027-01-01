@@ -20,7 +20,7 @@ const bas = (p: P[], zemin: string) => sharp({ create: { width: B, height: B, ch
 const marka = (y: number, boy: number) => kutu('SuzyFlowArt', 1500, y, boy, SIYAH, '#ffffff', 0).svg;
 
 /** Cizim resmin kenarinda kesiliyor mu: yan (sol, sag, ust) ve alt. Kesik cizim kapakta yarim durur. */
-async function kenarda(k: Buffer): Promise<{ yan: boolean; alt: boolean }> {
+export async function kenarda(k: Buffer): Promise<{ yan: boolean; alt: boolean }> {
   const N = 240, { data: d } = await sharp(k).resize(N, N, { fit: 'fill' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
   const dolu = (x: number, y: number) => Math.min(d[(y * N + x) * 3], d[(y * N + x) * 3 + 1], d[(y * N + x) * 3 + 2]) < 205;
   const oran = (f: (i: number) => boolean) => { let s = 0; for (let i = 0; i < N; i++) if (f(i)) s++; return s / N; };
