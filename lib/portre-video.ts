@@ -13,15 +13,15 @@ import { B, type Ham, kis, koy, type Parca, parca, yum } from './video-arac';
 // =====================================================================
 
 const MAVI = '#5fe6ea', MOR = '#cda2ff', KREM = '#fff6d6', R = Math.PI / 180;
-const ic = (g: string, w = B, h = B) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + g + '</svg>'));
+export const ic = (g: string, w = B, h = B) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + g + '</svg>'));
 const zemin = (renk: string): Promise<Ham> => ic('<rect width="1080" height="1080" fill="' + renk + '"/>').removeAlpha().toColourspace('srgb').raw().toBuffer();
 const uri = (b: Buffer) => 'data:image/jpeg;base64,' + b.toString('base64');
 const rgb = (r: string) => [1, 3, 5].map((i) => parseInt(r.slice(i, i + 2), 16));
 /** Hafif asip yerine oturan gelis. */
-const zip = (x: number) => { const k = kis(x); return 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
+export const zip = (x: number) => { const k = kis(x); return 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
 
 /** Parcayi dondurup olcekleyerek koyar: parcanin (px,py) noktasi ekranda (cx,cy)'ye gelir. ox: yatay olcek carpani. */
-function don(h: Ham, p: Parca, cx: number, cy: number, aci: number, olc = 1, px = p.w / 2, py = p.h / 2, op = 1, ox = 1) {
+export function don(h: Ham, p: Parca, cx: number, cy: number, aci: number, olc = 1, px = p.w / 2, py = p.h / 2, op = 1, ox = 1) {
   const sx = olc * ox;
   if (Math.abs(sx) < 0.02 || olc < 0.02 || op <= 0) return;
   const c = Math.cos(aci * R), s = Math.sin(aci * R), kx: number[] = [], ky: number[] = [];
@@ -44,14 +44,14 @@ function don(h: Ham, p: Parca, cx: number, cy: number, aci: number, olc = 1, px 
 }
 
 /** Neon yazi: kendi boyunda parca. */
-async function yazi(t: string, boy: number, zem: string, renk = SIYAH, aci = -1.5, gen = 850): Promise<Parca> {
+export async function yazi(t: string, boy: number, zem: string, renk = SIYAH, aci = -1.5, gen = 850): Promise<Parca> {
   const m = temizle(t.toUpperCase()), b = sigdir(m, boy, gen);
   return parca(ic(kutu(m, B / 2, 30, b, zem, renk, aci).svg, B, Math.ceil(b * 0.94 + 60)));
 }
 /** Yazi yandan ziplayarak gelir; y kutunun ust kenari. */
-const gel = (h: Ham, p: Parca, y: number, t: number, bas: number, yon: number) => { if (t >= bas) koy(h, p, (1 - zip((t - bas) / 0.38)) * 1100 * yon, y - 30); };
+export const gel = (h: Ham, p: Parca, y: number, t: number, bas: number, yon: number) => { if (t >= bas) koy(h, p, (1 - zip((t - bas) / 0.38)) * 1100 * yon, y - 30); };
 /** Yazi oldugu yerde patlayarak gelir; cy kutunun ortasi. */
-const pat = (h: Ham, p: Parca, cy: number, t: number, bas: number, aci = 0) => { if (t >= bas) { const k = zip((t - bas) / 0.3); don(h, p, B / 2, cy, aci, 0.4 + 0.6 * k, p.w / 2, p.h / 2, kis((t - bas) / 0.08)); } };
+export const pat = (h: Ham, p: Parca, cy: number, t: number, bas: number, aci = 0) => { if (t >= bas) { const k = zip((t - bas) / 0.3); don(h, p, B / 2, cy, aci, 0.4 + 0.6 * k, p.w / 2, p.h / 2, kis((t - bas) / 0.08)); } };
 
 // --- konfeti: iki kosten firlar, doner, duser
 const KRENK = [PEMBE, YESIL, MAVI, MOR, '#ffd84d', SIYAH];

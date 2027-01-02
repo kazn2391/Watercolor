@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { setVideoImzaDogru, setVideoYap } from '@/lib/set-video';
+import { setVideoImzaDogru, videoYap } from '@/lib/set-video';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const govde = await req.text();
   try {
     if (!setVideoImzaDogru(govde, req.headers.get('x-imza') || '')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const v = await setVideoYap(JSON.parse(govde));
+    const v = await videoYap(JSON.parse(govde));
     return new Response(new Uint8Array(v), { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' } });
   } catch (e: any) {
     console.error('[set-video]', e);

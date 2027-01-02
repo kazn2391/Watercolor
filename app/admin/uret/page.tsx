@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ARANANLAR, TARIH } from '@/lib/konu-liste';
 import { DENEMELER, OZEL_SETLER, denemeResim } from '@/lib/ozel-liste';
+import { KITLER, KIT_PARCA, KIT_SAYFA } from '@/lib/efemera-liste';
 import { TAKIMLAR, TAKIM_FIYAT } from '@/lib/takim-liste';
 
 const PW_KEY = 'suzy_uret_pw'; // eski panellerin sifresinden ayri
@@ -283,8 +284,19 @@ export default function UretSayfasi() {
             ))}
           </div>
         </div>
+        <div style={{ background: '#eef4fb', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+          <b style={{ fontSize: 15 }}>Efemera kiti (bas, kes, yapıştır)</b>
+          <p style={{ fontSize: 13, color: '#666', margin: '4px 0 10px' }}>{KIT_SAYFA} basmalık sayfa, sayfada {KIT_PARCA} parça, hepsi aynı renklerde. PNG yok: JPG sayfalar ve tek PDF. Kapağı, tanıtım görselleri ve videosu kendiliğinden yapılır. Kit yaklaşık 45 sent, müşteri 4,99 görür.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {KITLER.map((t) => (
+              <button key={t.id} disabled={!!is} onClick={() => yap('f_' + t.id, { is: 'efemera_ekle', id: t.id }, () => setMesaj(t.tr + ' kit aşağıya eklendi. “' + KIT_SAYFA + ' sayfa çiz”e bas.'))} style={{ minHeight: 44, padding: '6px 12px', background: t.zemin[1], color: '#0b0b0b', border: '1px solid #ccc', borderRadius: 10, fontSize: 15 }}>
+                {is === 'f_' + t.id ? 'Ekleniyor…' : t.tr}{v.konular.konular.some((k: any) => k.efemera === t.id && k.durum === 'uretildi') ? ' ✓' : ''}
+              </button>
+            ))}
+          </div>
+        </div>
         {([
-          ['kadin', 'Kadın seti', 'Beğendiğin tarzda 30’luk set. Birine bas, aşağıya eklenir, sonra “35 resim çiz”. En çok fırsat dua eden kadında, ocak en yoğun ay.', ''],
+          ['kadin', 'Kadın seti', 'Beğendiğin tarzda 30’luk set. Birine bas, aşağıya eklenir, sonra “35 resim çiz”. En çok fırsat dua eden kadında, ocak en yoğun ay. Altın tanrıça ve Çiçek perisi yeni, sanatsal.', ''],
           ['soyut', 'Soyut sulu boya seti', 'Çiçekli, lekeli, tek gözü parlayan portreler (abstract). Önce denemeyi çiz, beğenirsen bir hayvana bas.', 'deneme_soyut'],
         ] as const).map(([grup, ad, yazi, deneme]) => (
           <div key={grup} style={{ background: '#fff0fa', borderRadius: 10, padding: 12, marginBottom: 12 }}>
@@ -305,10 +317,10 @@ export default function UretSayfasi() {
             <b>{k.ad}</b> {k.durum === 'onayli' && <span style={{ background: YESIL, borderRadius: 6, padding: '1px 7px', fontSize: 12 }}>onaylı</span>}
             <div style={{ fontSize: 14, color: '#555', margin: '4px 0' }}>{k.neden}</div>
             <div style={{ fontSize: 13, color: '#888', marginBottom: 8 }}>
-              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.takim ? 'Takım seti' : k.ozel ? (k.ozel.startsWith('s_') ? 'Soyut set' : 'Kadın seti') : (k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image (set yaklaşık 18 sent)
+              {k.tarz === 'murekkep' ? 'Siyah mürekkep' : 'Suluboya'} · {k.efemera ? 'Basmalık kit' : k.takim ? 'Takım seti' : k.ozel ? (k.ozel.startsWith('s_') ? 'Soyut set' : 'Kadın seti') : (k.tek ?? k.model === 'gpt') ? 'Tek karakter' : 'Farklı karakterler'}, Z-Image ({k.efemera ? 'kit yaklaşık 45 sent' : 'set yaklaşık 18 sent'})
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id }, (d) => setiAc(d.setId))}>35 resim çiz</button>
+              <button style={dugme(PEMBE, '#0b0b0b')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id }, (d) => setiAc(d.setId))}>{k.efemera ? KIT_SAYFA + ' sayfa çiz' : '35 resim çiz'}</button>
               <button style={dugme('#eee', '#222')} disabled={!!is || !v.falVar} onClick={() => yap('basla', { is: 'basla', konuId: k.id, deneme: true }, (d) => setiAc(d.setId))}>3’lük deneme</button>
               {k.durum === 'bekliyor' && <button style={dugme('#eee', '#222')} disabled={!!is} onClick={() => yap('onay', { is: 'konu_durum', id: k.id, durum: 'onayli' })}>Onayla</button>}
               <button style={dugme('#fff', '#a33')} disabled={!!is} onClick={() => yap('red', { is: 'konu_durum', id: k.id, durum: 'red' })}>Çıkar</button>
@@ -357,15 +369,16 @@ export default function UretSayfasi() {
                   <img src={'https://drive.google.com/thumbnail?id=' + s.kapakId + '&sz=w1000'} alt="Kapak" referrerPolicy="no-referrer" style={{ width: '100%', maxWidth: 420, display: 'block', margin: '0 auto 12px', borderRadius: 10, border: '1px solid #ddd' }} />
                 )}
                 {s.mockup?.length > 0 && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(' + (s.mockup.length === 4 ? 2 : 3) + ', 1fr)', gap: 8, marginBottom: 12 }}>
                     {s.mockup.map((m: string, i: number) => (
                       <a key={m} href={'https://drive.google.com/file/d/' + m + '/view'} target="_blank" rel="noopener noreferrer">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={'https://drive.google.com/thumbnail?id=' + m + '&sz=w500'} alt={['Defterde', 'Masada', 'Setin tamamı'][i] || 'Görsel'} loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', display: 'block', borderRadius: 8, border: '1px solid #ddd' }} />
+                        <img src={'https://drive.google.com/thumbnail?id=' + m + '&sz=w500'} alt={(s.konu.efemera ? ['Ne alıyorsun', 'Defterde', 'Masada', 'Bütün sayfalar'] : ['Defterde', 'Masada', 'Setin tamamı'])[i] || 'Görsel'} loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', display: 'block', borderRadius: 8, border: '1px solid #ddd' }} />
                       </a>
                     ))}
                   </div>
                 )}
+                {s.konu.efemera && s.parca > 0 && <p style={{ fontSize: 14, margin: '0 0 12px' }}><b>{s.parca} parça sayıldı</b>, {satista.length} sayfada.{s.yenilendi?.length ? ' ' + s.yenilendi.length + ' bozuk sayfa kendiliğinden yeniden çizildi.' : ''}{s.pdfId ? ' Baskı PDF’i hazır.' : ' Baskı PDF’i taslaktan önce yapılır.'}</p>}
                 {s.uyari && <p style={{ color: '#a60', fontSize: 14 }}>Bozuk resim kontrolü yapılamadı, resimlere kendin bak. Kapak ilk 5 resimle yapıldı. ({s.uyari})</p>}
                 {s.kapakEski && <p style={{ color: '#a60', fontSize: 14 }}>Bir resmi değiştirdin. Kapağı yenile, yoksa kapakta eski resim kalabilir.</p>}
                 <div style={izgara}>{satista.map(kare)}</div>
@@ -395,7 +408,7 @@ export default function UretSayfasi() {
                       <button style={{ ...dugme('#eee', '#222'), width: '100%' }} onClick={() => { setKapakSira(s.kapakSira || []); setS1(s.konu.satir1 || ''); setS2(s.konu.satir2 || ''); setSecili(null); }}>Kapağı değiştir</button>
                     ) : (
                       <div style={{ background: '#fff0fa', borderRadius: 10, padding: 12 }}>
-                        <p style={{ margin: '0 0 8px', fontSize: 14 }}>Yukarıdan en fazla 5 resme dokun. <b>Son dokunduğun dev surat olur.</b></p>
+                        <p style={{ margin: '0 0 8px', fontSize: 14 }}>{s.konu.efemera ? <>Yukarıdan en fazla 5 sayfaya dokun. <b>Kapaktaki parçalar o sayfalardan kesilir</b>, birinde boş etiketler olsun.</> : <>Yukarıdan en fazla 5 resme dokun. <b>Son dokunduğun dev surat olur.</b></>}</p>
                         <input id="kapak-1" aria-label="Kapak 1. satır" value={s1} maxLength={18} onChange={(e) => setS1(e.target.value)} placeholder="1. satır" style={girdi} />
                         <input id="kapak-2" aria-label="Kapak 2. satır" value={s2} maxLength={18} onChange={(e) => setS2(e.target.value)} placeholder="2. satır" style={girdi} />
                         <div style={{ display: 'flex', gap: 8 }}>
@@ -407,7 +420,7 @@ export default function UretSayfasi() {
                   </div>
                 )}
 
-                {s.adet >= 10 && (s.status === 'hazir' || (s.hareket && s.hareket.adet > 0)) && (
+                {s.adet >= 10 && !s.konu.efemera && (s.status === 'hazir' || (s.hareket && s.hareket.adet > 0)) && (
                   <div style={{ background: '#f9f5ef', borderRadius: 10, padding: 12, marginTop: 12, fontSize: 14 }}>
                     {s.status === 'hazir' ? (
                       <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 32 }}>

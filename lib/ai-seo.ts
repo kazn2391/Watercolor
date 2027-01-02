@@ -1,5 +1,6 @@
 import { HIZLI, USTA, claudeJson } from './claude-json';
 import { takimAd, takimBaslik, takimBul, takimEtiket, takimNotu } from './takim-liste';
+import { kitAciklama, kitBaslik, kitBul, kitEtiket } from './efemera-liste';
 import { ozelBaslik, ozelBul, ozelSeo } from './ozel-liste';
 import { RUHLAR, basliktanKonu, bayramKelime, etiketKur } from './etiket';
 
@@ -17,6 +18,8 @@ interface SeoInput {
   cins?: string; // dar kelime (dachshund)
   takim?: string; // takim seti: baslik ve ana etiketler koddan gelir
   ozel?: string; // kadin ya da soyut set: ayni sekilde
+  efemera?: string; // basmalik kit: butun ilan yazisi koddan, yapay zeka yazmaz
+  parca?: number; // kitte sayilan parca
   usta?: boolean; // yaziyi pahali model yazsin
 }
 
@@ -73,6 +76,12 @@ export function aciklamaBasi(b: { baslik: string; adet: number; png: boolean; jp
 export const HAREKET_NOTU = 'ABOUT THE ANIMATED FILES:\nYou will find them in the "Animated" folder of your download. The characters gently move and blink. GIF size is 800 x 800 px, MP4 size is 1080 x 1080 px. Made for screens: digital cards, social posts, slides and Canva. For printing, please use the PNG and JPG files.';
 
 export async function generateEtsySeo(input: SeoInput): Promise<SeoOutput> {
+  const kit = kitBul(input.efemera);
+  if (kit) return {
+    title: kitBaslik(kit, input.parca || 0), tags: kitEtiket(kit), altBase: kit.ad,
+    description: kitAciklama(kit, input.fileCount, input.parca || 0) + '\n' + AI_DISCLOSURE_NOTE + (input.folderNumber ? '\n' + buildWholeShopNote(input.folderNumber) : ''),
+    primaryColor: kit.renkler[0], secondaryColor: kit.renkler[1], artSubject: 'flowers', occasion: 'none', holiday: 'none',
+  };
   const pngBoost = input.hasPngSubfolder === true;
   const formatToken = pngBoost ? 'PNG' : 'JPG';
   const isLineArt = input.productType === 'line_art';

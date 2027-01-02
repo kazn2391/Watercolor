@@ -30,9 +30,9 @@ function uzaklik(dolu: Uint8Array, w: number, h: number): Float32Array {
   for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = d[y * w + x]; tek(w); for (let x = 0; x < w; x++) d[y * w + x] = o[x]; }
   return d;
 }
-const buyut = (a: Uint8Array, w: number, h: number, r: number) => { const d = uzaklik(a, w, h), o = new Uint8Array(a.length); for (let i = 0; i < o.length; i++) o[i] = d[i] <= r * r ? 1 : 0; return o; };
+export const buyut = (a: Uint8Array, w: number, h: number, r: number) => { const d = uzaklik(a, w, h), o = new Uint8Array(a.length); for (let i = 0; i < o.length; i++) o[i] = d[i] <= r * r ? 1 : 0; return o; };
 const ters = (a: Uint8Array) => a.map((x) => 1 - x) as Uint8Array;
-const kucult = (a: Uint8Array, w: number, h: number, r: number) => ters(buyut(ters(a), w, h, r));
+export const kucult = (a: Uint8Array, w: number, h: number, r: number) => ters(buyut(ters(a), w, h, r));
 
 /** Baslangic noktalarindan bagli alan. */
 function doldur(gecer: (i: number) => boolean, bas: number[], w: number, h: number): { alan: Uint8Array; say: number } {
@@ -43,7 +43,7 @@ function doldur(gecer: (i: number) => boolean, bas: number[], w: number, h: numb
   return { alan, say };
 }
 const kenarlar = (w: number, h: number) => { const o: number[] = []; for (let x = 0; x < w; x++) o.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) o.push(y * w, y * w + w - 1); return o; };
-const delikKapat = (a: Uint8Array, w: number, h: number) => ters(doldur((i) => !a[i], kenarlar(w, h), w, h).alan);
+export const delikKapat = (a: Uint8Array, w: number, h: number) => ters(doldur((i) => !a[i], kenarlar(w, h), w, h).alan);
 
 /** Beyaz zeminli cizimi, cevresinde beyaz kagit payi olan kesilmis bebege cevirir. Yerdeki cizikler atilir. */
 export async function kagitKes(girdi: Buffer): Promise<Kagit> {
@@ -93,11 +93,11 @@ export async function kagitKes(girdi: Buffer): Promise<Kagit> {
   return { data: await sharp(o, { raw: { width: w, height: h, channels: 4 } }).extract({ left: x0, top: yy0, width: kw, height: kh }).png({ compressionLevel: 1 }).toBuffer(), w: kw, h: kh };
 }
 
-interface Yer { cx: number; alt?: number; cy?: number; h: number; enG: number; aci: number }
-const svg = (s: string, w: number, h = w) => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + s + '</svg>');
+export interface Yer { cx: number; alt?: number; cy?: number; h: number; enG: number; aci: number }
+export const svg = (s: string, w: number, h = w) => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + s + '</svg>');
 
 /** Bir parcayi golgesiyle birlikte koyar. alt: ayaginin geldigi yer, cy: orta noktasi. sinir: tasamayacagi sol ve sag. */
-async function koy(liste: sharp.OverlayOptions[], tuval: number, k: { data: Buffer; w: number; h: number }, y: Yer, golge = 1, sinir?: [number, number]) {
+export async function koy(liste: sharp.OverlayOptions[], tuval: number, k: { data: Buffer; w: number; h: number }, y: Yer, golge = 1, sinir?: [number, number]) {
   const o = Math.min(y.h / k.h, y.enG / k.w), W = Math.round(k.w * o), H = Math.round(k.h * o), oran = tuval / 2000, P = Math.round(60 * oran);
   const { data, info } = await sharp(await sharp(k.data).resize(W, H, { fit: 'fill' }).png({ compressionLevel: 1 }).toBuffer())
     .rotate(y.aci, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).extend({ top: P, bottom: P, left: P, right: P, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 1 }).toBuffer({ resolveWithObject: true });

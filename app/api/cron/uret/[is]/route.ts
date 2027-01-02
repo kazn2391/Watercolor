@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
-import { ayarOku, konularOku, konularYaz, konuSec, satirOku, setAc, setCiz, setleriOku, CIZILEN } from '@/lib/uret';
+import { ayarOku, konularOku, konularYaz, konuSec, satirOku, setAc, setCiz, setleriOku, kacResim } from '@/lib/uret';
 import { EN_COK_ADIM, siraAdimi, siraBaslat } from '@/lib/uret-sira';
 import { satanBaslat } from '@/lib/hareket-ilan';
 
@@ -35,7 +35,7 @@ export async function GET(req: Request, { params }: { params: { is: string } }) 
       // Kredi bittiyse butun konular bosa harcanmasin
       else if (bugunku.filter((x) => x.status === 'hata').length >= 2) durdu = 'bugun iki set hata verdi';
       else for (const k of onayli.slice(0, ayar.gunSinir === 1 ? 1 : 2)) {
-        const setId = await setAc(k, CIZILEN);
+        const setId = await setAc(k, kacResim(k));
         // Liste arada degismis olabilir (yeni onay, cikarma): hep tazesine yazilir
         k.durum = 'uretildi';
         const taze = await konularOku();

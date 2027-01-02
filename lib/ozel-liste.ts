@@ -82,6 +82,7 @@ export interface OzelSet {
   ornek: string;
   el?: boolean; // eller birlesik: el tarifi eklenir
   cizgi?: boolean; // ince cizgi tarzi, sulu boya degil
+  tarz?: 'altin'; // kendi tarifi olan sanatsal tarz
 }
 
 function SOYUT_RENK() { return 'every picture has its own bold mix of three or four colors: orange, coral, violet, emerald, turquoise, magenta, golden yellow, deep blue'; }
@@ -137,6 +138,21 @@ export const OZEL_SETLER: OzelSet[] = [
     dunya: 'minimal portraits: side profile, three quarter, front view, head tilted back, looking down; eyes closed or open; hair made of peonies, roses, leaves, wildflowers, feathers or birds; some with a hat, an earring, a hand near the face, a butterfly',
     ornek: 'a woman with a long neck in three quarter view, eyes closed, a loose bun made of line drawn roses and eucalyptus leaves, one drop earring, a soft sage green watercolor stain behind the flowers',
   },
+  // Sanatsal ikili, 2 Ocak 2027: goddess clipart 90-320 arama / 3.696 ilan, art nouveau clipart 70-170 / 1.557, fairy clipart 5.400-8.100 / 33-38 bin
+  {
+    id: 'altin', grup: 'kadin', tr: 'Altın tanrıça', satir1: 'GOLDEN GODDESS', satir2: 'CLIPART', kelime: 'goddess', ruh: 'boho', tarz: 'altin',
+    baslik: 'Gold Art Nouveau Floral Women Portraits | Junk Journal', etiket: ['art nouveau clipart', 'woman clipart', 'goddess art png', 'celestial woman png', 'boho woman clipart'],
+    kim: 'beautiful grown women with clearly different ages (20 to 70), skin tones, faces, hair colors and hair styles', palet: 'antique gold and cream with two rich colors in each picture: emerald, teal, deep blue, burgundy, violet, peacock green, coral',
+    dunya: 'timeless art nouveau portraits: a round disc of gold mosaic circles, moon phases, stars, sun rays, leaves or peacock feathers behind the head, big flowers such as lilies, irises, poppies, magnolias or wisteria, long flowing curling hair, patterned robes with gold leaf ornament, bare neck and shoulders covered by the robe, ornate earrings; front, three quarter and side profile, eyes open, closed or looking up. Mostly head and shoulders, some half figures. The round disc is only an ornament, not a religious sign',
+    ornek: 'a woman of about forty with warm olive skin and long curling copper hair in side profile, eyes closed, a round disc of gold leaves and white magnolias behind her head, teal robe with gold leaf ornament, long gold earring, head and shoulders',
+  },
+  {
+    id: 'peri', grup: 'kadin', tr: 'Çiçek perisi', satir1: 'FLOWER FAIRIES', satir2: 'CLIPART', kelime: 'fairy', ruh: 'fantasy',
+    baslik: 'Watercolor Floral Fairy Women | Fantasy Junk Journal', etiket: ['flower fairy clipart', 'fairycore clipart', 'fantasy clipart', 'fairy art png', 'fairy junk journal'],
+    kim: 'grown woman fairies of clearly different ages (25 to 70), skin tones, body types, hair colors and hair styles', palet: 'every fairy wears the colors of her own flower: bluebell, poppy, lavender, sunflower, rose, daisy, iris, wisteria, orchid, autumn leaves, snowdrop, fern',
+    dunya: 'dreamy flower fairies: two big open translucent butterfly wings with fine ink veins, long flowing dresses made of petals or leaves, flower crowns; standing, walking, sitting on one big flower or a mushroom, kneeling, floating; holding one thing such as a long flower stem, a small lantern, a basket of petals, a little bird on the hand. Mostly full figure with the whole dress and both wings visible, some half figures. Tasteful full dresses',
+    ornek: 'a fairy of about sixty with long silver hair and a crown of lavender, deep brown skin, three quarter view, full figure, two big open violet butterfly wings with fine ink veins, long flowing dress made of lavender petals, holding a small glowing lantern',
+  },
   // Soyut: kim = hayvanin cesitleri
   {
     id: 's_kedi', grup: 'soyut', tr: 'Kedi', satir1: 'ABSTRACT CATS', satir2: 'FLORAL CLIPART', kelime: 'watercolor cat', ruh: 'boho',
@@ -183,10 +199,12 @@ export const OZEL_SETLER: OzelSet[] = [
 ];
 export const ozelBul = (id: any): OzelSet | undefined => OZEL_SETLER.find((x) => x.id === id);
 
+// Ornegi 2 Ocak 2027'de cizilip gosterilen tarif
+const ALTIN = 'Art Nouveau inspired illustration, flowing elegant dark ink contour lines, soft watercolor skin and hair, flat decorative patterns in shimmering antique gold, rich color and cream. ';
 const CIZGI = 'Delicate minimalist hand drawn line art, thin confident black ink lines on white, a lot of empty space. ';
 export const ozelPrompt = (t: OzelSet, sahne: string) => {
   const k = sahne.trim().replace(/\.*$/, ''), x = k.charAt(0).toUpperCase() + k.slice(1) + '.';
-  return t.grup === 'soyut' ? SOYUT + x + SOYUT_SON : (t.cizgi ? CIZGI : SULU) + x + (t.el ? EL : '') + SON;
+  return t.grup === 'soyut' ? SOYUT + x + SOYUT_SON : (t.cizgi ? CIZGI : t.tarz === 'altin' ? ALTIN : SULU) + x + (t.el ? EL : '') + SON;
 };
 
 export const ozelSoru = (t: OzelSet, adet: number) => {

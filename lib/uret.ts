@@ -8,6 +8,8 @@ import { takimKapak, takimGorsel } from './takim';
 import { denemeBul, denemeResim, ozelBaslik, ozelBul, ozelPrompt, ozelSoru } from './ozel-liste';
 import { TAKIM_FIYAT, takimAd, takimBul, takimPrompt, takimSoru } from './takim-liste';
 import { kapakIcinSec } from './kapak-sec';
+import { KIT_BOY, KIT_FIYAT, KIT_SAYFA, kitBul, kitPrompt, kitSoru, sayfaDogru } from './efemera-liste';
+import { kitGorsel, kitKapak, kitParcalari, kitPdf, kitSayfa, kitSec, parcaSay } from './efemera';
 import { webhookImza } from './uret-yetki';
 import { downloadDriveFile } from './drive-reader';
 import {
@@ -79,6 +81,7 @@ export interface Konu {
   cins?: string; // dar kelime (dachshund)
   takim?: string; // takim seti (lib/takim-liste.ts): giyinik, ayakta, ayni aileden karakterler
   ozel?: string; // kadin ya da soyut set (lib/ozel-liste.ts); 'deneme_...': 8 resimlik ornek, hazir tarifler aynen cizilir
+  efemera?: string; // basmalik junk journal kiti (lib/efemera-liste.ts): 36 sayfa, PNG yok
   durum: 'bekliyor' | 'onayli' | 'uretildi' | 'red';
 }
 
@@ -93,13 +96,19 @@ const ZIMAGE = 'fal-ai/z-image/turbo';
 // www'suz adres yonlendirme yapiyor, POST geri donusu kaybolmasin diye www sart
 const SITE = process.env.URET_SITE_URL || 'https://www.watercolorclipart.org';
 
+/** Bu konudan kac resim cizilir: kitte 36 sayfa, diger setlerde 35. */
+export const kacResim = (k: Konu): number => (kitBul(k.efemera) ? KIT_SAYFA : CIZILEN);
+/** Kit basmalik sayfadir: genel ayar ne olursa olsun PNG ve hareketli yapilmaz, sayfalar hep baski boyuna gelir. */
+const setAyar = (set: any, a: Ayar): Ayar => (kitBul(set?.konu?.efemera) ? { ...a, png: false, upscale: true, hareketli: false } : a);
+
 export const tekMi = (k: Konu) => k.tek ?? k.model === 'gpt';
 
 const simdi = () => new Date().toISOString();
 
 // Telifli/markali konular: yapay zekanin kararina ek ikinci kilit
+// Kisa adlar tam kelime aranir: 'nfl' yuzunden sunflower ve cornflower gecen sahneler atiliyordu
 const YASAK =
-  /disney|pixar|toy story|buzz lightyear|grinch|marvel|avengers|spider-?man|batman|superman|hello kitty|sanrio|kuromi|pok[eé]mon|pikachu|nintendo|mario|harry potter|hogwarts|barbie|bluey|peppa|paw patrol|minions?\b|stitch\b|frozen elsa|mickey|minnie|winnie the pooh|snoopy|peanuts gang|garfield|smurf|totoro|ghibli|star wars|yoda|labubu|squishmallow|jellycat|care bears|my little pony|lego|taylor swift|swiftie|nfl|nba|mlb|coca-?cola|starbucks|stanley cup|wednesday addams|addams family|stranger things|k-?pop demon/i;
+  /disney|pixar|toy story|buzz lightyear|grinch|\bmarvel\b|avengers|spider-?man|batman|superman|hello kitty|sanrio|kuromi|pok[eé]mon|pikachu|nintendo|\bmario\b|harry potter|hogwarts|barbie|bluey|peppa|paw patrol|minions?\b|(?<!cross[ -])\bstitch\b|frozen elsa|mickey|minnie|winnie the pooh|snoopy|peanuts gang|garfield|smurf|totoro|ghibli|star wars|yoda|labubu|squishmallow|jellycat|care bears|my little pony|\blego\b|taylor swift|swiftie|\b(?:nfl|nba|mlb)\b|coca-?cola|starbucks|stanley cup|wednesday addams|addams family|stranger things|k-?pop demon/i;
 
 export function yasakMi(...metin: string[]): boolean {
   return YASAK.test(metin.join(' '));
@@ -235,7 +244,7 @@ export async function konuSec(istek: string = ''): Promise<Konu[]> {
   });
   if (konular.length === 0) throw new Error('Uygun konu bulunamadi, tekrar dene');
   // Onaylanmis ama henuz cizilmemis konular kaybolmasin; tek kelimeyle aramada bekleyenler de kalir
-  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || ((istek || k.takim || k.ozel) && k.durum === 'bekliyor'));
+  const kalan = eski.konular.filter((k) => k.durum === 'onayli' || ((istek || k.takim || k.ozel || k.efemera) && k.durum === 'bekliyor'));
   await konularYaz({ tarih: simdi(), konular: istek ? [...konular, ...kalan] : [...kalan, ...konular] });
   await satirYaz('uret_pazar', 'done', { verilen: [...konular.map((k) => k.ad), ...verilen].slice(0, 80), sayac });
   return konular;
@@ -265,6 +274,18 @@ export function ozelKonu(id: string): Konu {
   };
 }
 
+/** Efemera kiti konusu: adi, renkleri ve ilan yazisi listeden gelir. */
+export function kitKonu(id: string): Konu {
+  const t = kitBul(id);
+  if (!t) throw new Error('Bu kit listede yok');
+  return {
+    id: Date.now().toString(36) + '_f', ad: t.tr + ' efemera kiti', satir1: t.satir1, satir2: 'JUNK JOURNAL KIT',
+    tarif: 'Printable junk journal ephemera pages in ' + t.renk + ': ' + t.icerik,
+    neden: KIT_SAYFA + ' basmalık sayfa, sayfa başına 9 parça. PNG yok. Taslak fiyatı ' + String(KIT_FIYAT).replace('.', ',') + ' yazılır, indirimle müşteri 4,99 görür.',
+    tarz: 'suluboya', model: 'zimage', tek: false, kelime: 'ephemera', efemera: t.id, durum: 'bekliyor',
+  };
+}
+
 /** 8 resimlik deneme: yalniz ornek. Konu listesine girmez, 10 resimden az oldugu icin taslagi acilmaz. */
 export function denemeKonu(id: string): Konu {
   const d = denemeBul(id);
@@ -284,8 +305,8 @@ const SON =
 
 async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; sahneler: { tr: string; en: string }[] }> {
   if (denemeBul(konu.ozel)) return { karakter: '', sahneler: denemeResim(konu.ozel).slice(0, adet) };
-  const tek = tekMi(konu), takim = takimBul(konu.takim), ozel = ozelBul(konu.ozel);
-  const soru = takim ? takimSoru(takim, adet) : ozel ? ozelSoru(ozel, adet) :
+  const tek = tekMi(konu), takim = takimBul(konu.takim), ozel = ozelBul(konu.ozel), kit = kitBul(konu.efemera);
+  const soru = kit ? kitSoru(kit, adet) : takim ? takimSoru(takim, adet) : ozel ? ozelSoru(ozel, adet) :
     'Write ' + adet + ' clearly different clipart scenes for one Etsy set.\nTheme: ' + konu.tarif + '\n' +
     (tek
       ? 'One recurring character appears in every scene. "karakter": an exact, short English description of it (species, fur colors, markings, one signature accessory). Do not repeat that description inside the scenes, call it "the character". In about 6 scenes show 2 to 5 of them together.\n'
@@ -295,21 +316,23 @@ async function sahneYaz(konu: Konu, adet: number): Promise<{ karakter: string; s
   // Eksik, tekrar eden ya da cok kisa sahne gelirse siradaki model yazar: cizim parasi bosa gitmesin
   const dogru = (x: any) => {
     const l = (Array.isArray(x.sahneler) ? x.sahneler : []).map((s: any) => String(s?.en || '').trim().toLowerCase());
-    const iyi = new Set(l.filter((e: string) => e.split(/\s+/).length >= 5 && !yasakMi(e)));
+    const iyi = new Set(l.filter((e: string) => e.split(/\s+/).length >= 5 && !yasakMi(e) && (!kit || sayfaDogru(e))));
     return iyi.size >= (adet > 10 ? adet - 2 : adet);
   };
   const usta = (await ayarOku()).usta;
-  const j = await claudeJson(soru, { maxTokens: takim || ozel ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma', model: usta ? USTA : HIZLI, efor: usta ? 'low' : 'medium', dogru });
+  const j = await claudeJson(soru, { maxTokens: kit ? 12000 : takim || ozel ? 8000 : 6000, anahtar: 'sahneler', is: 'Sahne yazma', model: usta ? USTA : HIZLI, efor: usta ? 'low' : 'medium', dogru });
   const sahneler = (Array.isArray(j.sahneler) ? j.sahneler : [])
-    .filter((s: any) => s && s.en && !yasakMi(s.en))
+    .filter((s: any) => s && s.en && !yasakMi(s.en) && (!kit || sayfaDogru(String(s.en))))
     .slice(0, adet)
-    .map((s: any) => ({ tr: String(s.tr || '').slice(0, 80), en: String(s.en).slice(0, 500) }));
+    .map((s: any) => ({ tr: String(s.tr || '').slice(0, 80), en: String(s.en).slice(0, kit ? 900 : 500) }));
   if (sahneler.length < Math.min(3, adet)) throw new Error('Sahne yazilamadi, tekrar dene');
-  return { karakter: takim || ozel ? '' : String(j.karakter || '').slice(0, 400), sahneler };
+  return { karakter: takim || ozel || kit ? '' : String(j.karakter || '').slice(0, 400), sahneler };
 }
 
 function promptKur(konu: Konu, karakter: string, sahne: string): string {
   if (denemeBul(konu.ozel)) return sahne;
+  const kit = kitBul(konu.efemera);
+  if (kit) return kitPrompt(kit, sahne);
   const ozel = ozelBul(konu.ozel);
   if (ozel) return ozelPrompt(ozel, sahne);
   const takim = takimBul(konu.takim);
@@ -324,6 +347,8 @@ function promptKur(konu: Konu, karakter: string, sahne: string): string {
 }
 
 // ---------------------------------------------------------------- 3) cizim (fal.ai kuyrugu)
+/** Kit sayfasi buyuk ve dik cizilir: 9 parca bir sayfada, her biri net kalsin. */
+const cizimBoyu = (set: any) => (kitBul(set?.konu?.efemera) ? KIT_BOY : { width: 1024, height: 1024 });
 async function resimGonder(setId: string, set: any, no: number, prompt: string, tr: string, onceki: any = {}) {
   const key = process.env.FAL_KEY;
   if (!key) throw new Error('FAL_KEY yok: Vercel ayarlarina ekle');
@@ -333,7 +358,7 @@ async function resimGonder(setId: string, set: any, no: number, prompt: string, 
   await satirYaz(id, 'bekliyor', temel);
 
   // 1024 cizilir, taslaktan once 4032'ye buyutulur
-  const girdi = { prompt, image_size: { width: 1024, height: 1024 }, output_format: 'jpeg', num_images: 1 };
+  const girdi = { prompt, image_size: cizimBoyu(set), output_format: 'jpeg', num_images: 1 };
   const geri = SITE + '/api/uret/webhook?s=' + encodeURIComponent(setId) + '&n=' + no + '&t=' + webhookImza(setId, no);
   const res = await fetch(KUYRUK + ZIMAGE + '?fal_webhook=' + encodeURIComponent(geri), {
     method: 'POST',
@@ -383,7 +408,7 @@ export async function setAc(konu: Konu, adet: number): Promise<string> {
     ad: konu.ad,
     konu: { ...konu, model: 'zimage', tek: tekMi(konu) },
     adet,
-    satis: Math.min(adet, SATILAN),
+    satis: kitBul(konu.efemera) ? adet : Math.min(adet, SATILAN), // kitte butun sayfalar satilir
     klasorId: '', yedekKlasorId: '', kapakId: '', kusurlu: [], olusturma: simdi(),
   });
   return setId;
@@ -435,7 +460,7 @@ export async function resimSonuc(setId: string, no: number, govde: any): Promise
   if (!setSatir) return;
   const set = setSatir.result;
 
-  if (govde.status !== 'ERROR') await harcamaYaz('fal', 'Resim çizme', RESIM_1024);
+  if (govde.status !== 'ERROR') { const b = cizimBoyu(set); await harcamaYaz('fal', 'Resim çizme', (RESIM_1024 * b.width * b.height) / 1048576); }
   const url = govde.status !== 'ERROR' && govde.payload && govde.payload.images && govde.payload.images[0] && govde.payload.images[0].url;
   if (!url || !falAdresi(url)) {
     const neden = String(govde.error || (govde.payload && JSON.stringify(govde.payload.detail || '')) || 'resim gelmedi').slice(0, 200);
@@ -455,8 +480,9 @@ export async function resimSonuc(setId: string, no: number, govde: any): Promise
   // Tek resim yenilendi, set Drive'da: dosyayi orada da degistir
   if (setSatir.status === 'hazir' && set.klasorId) {
     const buf = await indir(url);
-    const yeni = await oauthUploadFileToDrive(r.yedek && !set.yedekIcerde ? set.yedekKlasorId : set.klasorId, dosyaAdi(no), buf, 'image/jpeg');
-    await copeAt(r.driveId, r.pngId);
+    const yeni = await oauthUploadFileToDrive(r.yedek && !set.yedekIcerde ? set.yedekKlasorId : set.klasorId, dosyaAdi(no, set), buf, 'image/jpeg');
+    await copeAt(r.driveId, r.pngId, set.pdfId); // sayfa degisti: kitin PDF'i de yeniden yapilir
+    delete set.pdfId; delete r.parca;
     await satirYaz(id, 'tamam', { ...r, url, driveId: yeni, pngId: '', buyuk: false });
     set.kusurlu = (set.kusurlu || []).filter((x: number) => x !== no);
     await hareketBoz(setId, set);
@@ -487,7 +513,7 @@ async function copeAt(...idler: (string | undefined)[]) {
   for (const id of idler) if (id) { try { await oauthDeleteFile(id); } catch (e) {} }
 }
 
-const dosyaAdi = (no: number) => 'design-' + String(no).padStart(2, '0') + '.jpg';
+const dosyaAdi = (no: number, set?: any) => (kitBul(set?.konu?.efemera) ? 'page-' : 'design-') + String(no).padStart(2, '0') + '.jpg';
 
 // ---------------------------------------------------------------- 4) Drive + kapak
 /** Drive'da gorunen ad: panelde ad Turkce, Drive'da kapak yazisindaki Ingilizce ad. */
@@ -575,11 +601,26 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
     });
     if (inme.length > 0) throw new Error(inme.length + ' resim indirilemedi: ' + inme[0]);
 
+    const kit = kitBul(set.konu.efemera), sec = () => (kit ? kitSec(buflar, set.konu.tarif) : kapakIcinSec(buflar, set.konu.tarif));
     // Ilk seferde: kusurlular ve fazlalar yedege ayrilir
     let secim: Awaited<ReturnType<typeof kapakIcinSec>> | null = null;
     if (!set.ayrildi) {
-      secim = await kapakIcinSec(buflar, set.konu.tarif);
+      secim = await sec();
       set.uyari = secim.uyari || '';
+      // Kitte bozuk sayfa musteriye gitmesin: bir kez kendiliginden yeniden cizilir
+      if (kit && !set.yenilendi) {
+        for (let i = 0; i < iyi.length; i++) iyi[i].result.parca = await parcaSay(buflar[i]);
+        const kotu = iyi.filter((x, i) => secim!.kusurlu.includes(i) || x.result.parca < 6);
+        if (kotu.length > 0) {
+          set.yenilendi = kotu.map((x) => x.result.no);
+          // Once hepsi 'bekliyor' olur: ilk gelen resim seti erken bitirmesin
+          for (const x of kotu) await satirYaz(x.id, 'bekliyor', { no: x.result.no, prompt: x.result.prompt, tr: x.result.tr, url: '', deneme: 0 });
+          await satirYaz(setId, 'ciziliyor', set);
+          const h = await sirayla(kotu, 6, (x) => resimGonder(setId, set, x.result.no, x.result.prompt, x.result.tr));
+          if (h.length > 0) await setIlerlet(setId);
+          return;
+        }
+      }
       const kusurlu = new Set(secim.kusurlu);
       const puanli = iyi.map((_, i) => i).sort((a, b) => Number(kusurlu.has(a)) - Number(kusurlu.has(b)) || a - b);
       // Kapaga secilen temiz resimler her zaman sette kalsin
@@ -596,8 +637,9 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
     const hatalar = await sirayla(iyi.map((_, i) => i), 5, async (i) => {
       const x = iyi[i];
       if (!x.result.driveId) {
-        const driveId = await oauthUploadFileToDrive(x.result.yedek && !set.yedekIcerde ? set.yedekKlasorId : set.klasorId, dosyaAdi(x.result.no), buflar[i], 'image/jpeg');
-        await satirYaz(x.id, 'tamam', { ...x.result, driveId });
+        const driveId = await oauthUploadFileToDrive(x.result.yedek && !set.yedekIcerde ? set.yedekKlasorId : set.klasorId, dosyaAdi(x.result.no, set), buflar[i], 'image/jpeg');
+        x.result = { ...x.result, driveId };
+        await satirYaz(x.id, 'tamam', x.result);
       }
     });
     if (hatalar.length > 0) throw new Error(hatalar.length + ' resim Drive\'a konamadi: ' + hatalar[0]);
@@ -605,7 +647,7 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
     const satista = iyi.map((_, i) => i).filter((i) => !iyi[i].result.yedek);
     let sira: number[] = (elleSira || []).map((no) => iyi.findIndex((x) => x.result.no === no)).filter((i) => satista.includes(i));
     if (sira.length === 0) {
-      const s = secim || (await kapakIcinSec(buflar, set.konu.tarif));
+      const s = secim || (await sec());
       sira = s.sira.filter((i) => satista.includes(i) && !s.kusurlu.includes(i));
       if (sira.length === 0) sira = satista.slice(0, 5);
       if (!set.konu.satir1) { set.konu.satir1 = s.satir1; set.konu.satir2 = s.satir2; }
@@ -622,17 +664,28 @@ export async function setBitir(setId: string, elleSira?: number[], satir1?: stri
       adet: satista.length,
       format: (a.png ? 'PNG' : 'JPG') as 'PNG' | 'JPG',
     };
-    const kapak = takim ? await takimKapak(kapakGirdi).catch(() => kapakYap(kapakGirdi)) : await kapakYap(kapakGirdi);
+    // Kit: ilandaki parca sayisi cizilmis sayfalardan tek tek sayilir. Zemini beyaz cikmayan sayfa kusurludur
+    let parcalar: Awaited<ReturnType<typeof kitParcalari>> | null = null;
+    if (kit) {
+      for (let i = 0; i < iyi.length; i++) if (typeof iyi[i].result.parca !== 'number') { iyi[i].result.parca = await parcaSay(buflar[i]); await satirYaz(iyi[i].id, 'tamam', iyi[i].result); }
+      set.kusurlu = Array.from(new Set([...(set.kusurlu || []), ...iyi.filter((x) => x.result.parca < 6).map((x) => x.result.no)]));
+      set.parca = iyi.reduce((t, x) => t + (set.kusurlu.includes(x.result.no) ? 0 : x.result.parca), 0);
+      const temiz = satista.filter((i) => !set.kusurlu.includes(iyi[i].result.no));
+      sira = sira.filter((i) => temiz.includes(i) || (elleSira || []).includes(iyi[i].result.no));
+      if (sira.length === 0) sira = temiz.slice(0, 5);
+      parcalar = await kitParcalari(sira.map((i) => buflar[i]));
+    }
+    const kapak = kit && parcalar ? await kitKapak(kit, { ...parcalar, satir1: set.konu.satir1, satir2: set.konu.satir2, parca: set.parca }) : takim ? await takimKapak(kapakGirdi).catch(() => kapakYap(kapakGirdi)) : await kapakYap(kapakGirdi);
     // Ayri klasor: kapak urun resmi sayilmasin, PNG'ye cevrilmesin, sayiyi 31 yapmasin
     const kk = await oauthCreateOrGetSubfolder(await kokKlasor(), 'Covers');
     const yeni = await oauthUploadFileToDrive(kk, (set.numara ? set.numara + ' - ' : '') + ingilizceAd(set) + ' - cover.jpg', kapak, 'image/jpeg');
     if (set.kapakId) { try { await oauthDeleteFile(set.kapakId); } catch (e) {} }
     set.kapakId = yeni;
     // Takim seti: defterde, masada ve setin tamami. Olmazsa set yine hazir olur, ilana normal resimler gider
-    if (takim && satista.length >= 10) {
+    if ((takim || kit) && satista.length >= 10) {
       try {
         const temiz = satista.filter((i) => !(set.kusurlu || []).includes(iyi[i].result.no));
-        const g = await takimGorsel(takim, [...sira].reverse().map((i) => buflar[i]), [...temiz.filter((i) => !sira.includes(i)), ...temiz.filter((i) => sira.includes(i)), ...satista.filter((i) => !temiz.includes(i))].map((i) => buflar[i]));
+        const g = kit && parcalar ? await kitGorsel(kit, { ...parcalar, parca: set.parca, sayfalar: satista.map((i) => buflar[i]), secili: sira.map((i) => buflar[i]) }) : await takimGorsel(takim!, [...sira].reverse().map((i) => buflar[i]), [...temiz.filter((i) => !sira.includes(i)), ...temiz.filter((i) => sira.includes(i)), ...satista.filter((i) => !temiz.includes(i))].map((i) => buflar[i]));
         const idler: string[] = [];
         for (let i = 0; i < g.length; i++) idler.push(await oauthUploadFileToDrive(kk, (set.numara ? set.numara + ' - ' : '') + ingilizceAd(set) + ' - mockup ' + (i + 1) + '.jpg', g[i], 'image/jpeg'));
         await copeAt(...(set.mockup || []));
@@ -739,7 +792,7 @@ export async function tekResimHazirla(setId: string, no: number): Promise<void> 
     await satirYaz(x.id, 'tamam', r);
   }
   if (upscale && !r.buyuk) {
-    await oauthDosyaDegistir(r.driveId, await upscaleToJpeg(asil), 'image/jpeg');
+    await oauthDosyaDegistir(r.driveId, await (kitBul(s.result.konu?.efemera) ? kitSayfa : upscaleToJpeg)(asil), 'image/jpeg');
     r.buyuk = true;
     await satirYaz(x.id, 'tamam', r);
   }
@@ -756,7 +809,7 @@ export async function setHazirla(setId: string, sureMs: number): Promise<{ topla
   if (!s) throw new Error('Set bulunamadi');
   const set = s.result;
   await yerlestir(setId, set);
-  const a = await ayarOku();
+  const a = setAyar(set, await ayarOku());
   set.hazirAyar = { png: a.png, upscale: a.upscale };
   if (a.png && !set.pngKlasorId) set.pngKlasorId = await oauthCreateOrGetSubfolder(set.klasorId, 'Png');
   await satirYaz(setId, s.status, set);
@@ -778,6 +831,14 @@ export async function setHazirla(setId: string, sureMs: number): Promise<{ topla
   }
   const son = (await resimleriOku(setId)).filter((x) => teslim(set, x) && x.status === 'tamam');
   const kalan = son.filter(eksik).length;
+  // Kit: sayfalar baski boyuna gelince hepsi tek PDF olur
+  if (kalan === 0 && kitEksik(set)) {
+    if (sureMs - (Date.now() - bas) < 75000) return { toplam: son.length, kalan: 1, hata };
+    try {
+      set.pdfId = await oauthUploadFileToDrive(set.klasorId, 'All pages - ready to print.pdf', await kitPdf(ingilizceAd(set), son.length, (i) => downloadDriveFile(son[i].result.driveId, true)), 'application/pdf');
+      await satirYaz(setId, s.status, set);
+    } catch (e: any) { return { toplam: son.length, kalan: 1, hata: 'PDF: ' + String(e.message || e).slice(0, 180) }; }
+  }
   // Hareketliler en son: PNG'lerin hepsi hazir olunca
   if (kalan === 0 && hareketEksik(set, a)) {
     try {
@@ -791,9 +852,10 @@ export async function setHazirla(setId: string, sureMs: number): Promise<{ topla
 }
 
 // ---------------------------------------------------------------- hareketliler
+const kitEksik = (set: any): boolean => !!kitBul(set?.konu?.efemera) && !set.pdfId;
 const isNo = (setId: string) => setId.replace('uret_set_', '');
 /** Bu set hareketli olacak mi: sette ayrica secilmediyse genel ayar gecerli. */
-export const hareketIster = (set: any, a: Ayar): boolean => (typeof set.hareketli === 'boolean' ? set.hareketli : a.hareketli) && set.adet >= 10;
+export const hareketIster = (set: any, a: Ayar): boolean => !kitBul(set?.konu?.efemera) && (typeof set.hareketli === 'boolean' ? set.hareketli : a.hareketli) && set.adet >= 10;
 const hareketEksik = (set: any, a: Ayar) => hareketIster(set, a) && !set.hareket?.tamam;
 
 /** Setin 10 resmini hareketli yapar (Drive'da 'Animated' klasoru). Yarida kalirsa surer. */
@@ -826,10 +888,10 @@ export async function setHareketli(setId: string, acik: boolean): Promise<void> 
 
 /** Buyutulmesi ya da PNG'si eksik kalan resim sayisi. 0 ise taslak hemen acilabilir. */
 export async function eksikSay(setId: string): Promise<number> {
-  const a = await ayarOku();
   const s = await satirOku(setId);
+  const a = setAyar(s?.result, await ayarOku());
   const r = (await resimleriOku(setId)).filter((x) => teslim(s?.result, x) && x.status === 'tamam' && ((a.png && !x.result.pngId) || (a.upscale && !x.result.buyuk))).length;
-  return r + (s && hareketEksik(s.result, a) ? 1 : 0);
+  return r + (s && hareketEksik(s.result, a) ? 1 : 0) + (s && kitEksik(s.result) ? 1 : 0);
 }
 
 /** Taslak icin set bilgisi: Drive sayfasi okunmaz, kayitlardan gelir. */
@@ -852,8 +914,11 @@ export async function setDosyalari(setId: string) {
     cins: String(s.result.konu.cins || ''),
     takim: String(s.result.konu.takim || ''),
     ozel: ozelBul(s.result.konu.ozel)?.id || '',
+    efemera: kitBul(s.result.konu.efemera)?.id || '',
+    parca: Number(s.result.parca) || 0,
+    kapakSira: (s.result.kapakSira || []) as number[],
     png: satista.length > 0 && satista.every((x) => x.result.pngId),
-    resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no), mimeType: 'image/jpeg' })),
+    resimler: satista.map((x) => ({ id: x.result.driveId as string, name: dosyaAdi(x.result.no, s.result), no: x.result.no as number, mimeType: 'image/jpeg' })),
   };
 }
 

@@ -11,6 +11,9 @@ import { klasorAdla } from './uret-hedef';
 import { durumKap, satirOku, satirYaz } from './uret-satir';
 import { setDosyalari, setleriOku } from './uret';
 import { takimAlt } from './takim-liste';
+import { kitAlt } from './efemera-liste';
+import { kitParcalari } from './efemera';
+import { kitVideoHazirla } from './efemera-video';
 
 // =====================================================================
 // TASLAK TAMAMLA: acilmis Etsy taslagina kapak, 10 resim, hediye resmi, video ve
@@ -103,6 +106,14 @@ async function uc<T>(f: () => Promise<T>): Promise<T> {
   for (let d = 1; ; d++) try { return await f(); } catch (e) { if (d >= 3) throw e; await bekle(1500 * d); }
 }
 
+/** Kit videosu icin parcalar: kapaktaki sayfalardan kesilir. */
+async function kitGirdi(d: Awaited<ReturnType<typeof setDosyalari>>) {
+  const al = (id: string) => downloadDriveFile(id, true), onde = d.kapakSira.map((no) => d.resimler.find((x) => x.no === no)).filter((x): x is (typeof d.resimler)[number] => !!x);
+  const l = [...onde, ...d.resimler.filter((x) => !onde.includes(x))].slice(0, 9), sayfalar: Buffer[] = [];
+  for (const x of l) sayfalar.push(await al(x.id));
+  return { kit: await kitVideoHazirla({ kit: d.efemera, satir1: d.satir1, satir2: d.satir2, parca: d.parca, sayfa: d.resimler.length, ...(await kitParcalari(sayfalar.slice(0, 4))), sayfalar }) };
+}
+
 /** Bir taslagi sure yettigince tamamlar. true: bitmedi, yeniden cagir. */
 export async function tamamla(setId: string, sureMs: number): Promise<{ devam: boolean; yazi: string }> {
   if (!(await durumKap(setId, 'tamamla', 'tamamlaniyor'))) return { devam: false, yazi: 'mesgul' };
@@ -134,7 +145,7 @@ export async function tamamla(setId: string, sureMs: number): Promise<{ devam: b
             : y.ne === 'resim' ? await downloadDriveFile(dosya[y.i], true)
             : Buffer.from(await (await fetch(BONUS_IMAGE_URL, { signal: AbortSignal.timeout(20000) })).arrayBuffer());
           await sharp(b).metadata();
-          const alt = y.ne === 'kapak' ? (altBase + ' clipart set ' + KAPAK_ALT).slice(0, 250) : y.ne === 'hediye' ? HEDIYE_ALT : y.i < mockup.length ? mAlt[y.i] : buildAltText(altBase, y.i + 1, TASARIM);
+          const alt = y.ne === 'kapak' ? (altBase + (d.efemera ? ' ' : ' clipart set ') + KAPAK_ALT).slice(0, 250) : y.ne === 'hediye' ? HEDIYE_ALT : d.efemera ? kitAlt(altBase, y.i) : y.i < mockup.length ? mAlt[y.i] : buildAltText(altBase, y.i + 1, TASARIM);
           await uc(() => uploadListingImage(t.id, b, y.rank, alt, 'shop1'));
           ilerledi = true;
           r.tamam.resim++;
@@ -166,11 +177,12 @@ export async function tamamla(setId: string, sureMs: number): Promise<{ devam: b
     // 3) video: yeterli sure yoksa bir sonraki adima kalir
     if (r.tamam.resimler && !r.tamam.video && kalan() > 150000) {
       try {
+        const sure = () => Math.min(118000, kalan() - 25000);
         const hareket = d.hareketAdet > 0 && /animated GIF/i.test(t.aciklama) ? { ...(await hareketVideoda(d.isNo)), hareketAdet: d.hareketAdet } : {};
-        const girdi = await setVideoHazirla(d.resimler.length, (i) => downloadDriveFile(d.resimler[i].id, true), {
+        const girdi = d.efemera ? await kitGirdi(d) : await setVideoHazirla(d.resimler.length, (i) => downloadDriveFile(d.resimler[i].id, true), {
           satir1: d.satir1 || 'CLIPART', satir2: d.satir1 ? d.satir2 : 'SET', adet: d.resimler.length, png: d.png, ...hareket,
         });
-        const v = await setVideoIste(girdi, Math.min(118000, kalan() - 25000));
+        const v = await setVideoIste(girdi, sure());
         await uc(() => uploadListingVideo(t.id, v, 'listing-video.mp4', 'shop1'));
         r.tamam.video = true; ilerledi = true;
       } catch (e: any) { hata = 'Video: ' + String(e.message || e).slice(0, 150); }

@@ -1,4 +1,5 @@
 import { TAKIM_FIYAT } from '@/lib/takim-liste';
+import { KIT_FIYAT } from '@/lib/efemera-liste';
 import { setVideoHazirla, setVideoIste } from '@/lib/set-video';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
@@ -32,6 +33,7 @@ import {
   uploadListingFile,
   uploadListingVideo,
   findTaxonomyIdForMode,
+  kategoriBul,
   updateListingProperty,
 } from '@/lib/etsy-listing';
 import { taslakBolumu } from '@/lib/bolum';
@@ -314,8 +316,9 @@ export async function POST(req: Request) {
 
     const top10 = folder.images.slice(0, 10);
 
+    // Kitin ilan yazisi koddan gelir, resme bakmaya para harcanmaz
     const analyzeBatch = await processBatch(
-      top10.slice(0, 2),
+      uretSet?.efemera ? [] : top10.slice(0, 2),
       2,
       async (img) => dosyaIndir(img.id)
     );
@@ -376,7 +379,7 @@ export async function POST(req: Request) {
 
     const needsAllImages = generatePng || upscaleImages;
     // Otomatik sette resimler sonraki adimda yuklenir, burada yalniz bakilan ikisi yeter
-    const imagesToDownload = needsAllImages ? folder.images : uretSet ? top10.slice(0, 2) : top10;
+    const imagesToDownload = needsAllImages ? folder.images : uretSet ? (uretSet.efemera ? [] : top10.slice(0, 2)) : top10;
 
     const allImageBuffers: Buffer[] = new Array(imagesToDownload.length).fill(null);
 
@@ -459,6 +462,8 @@ export async function POST(req: Request) {
       cins: uretSet?.cins || '',
       takim: uretSet?.takim || '',
       ozel: uretSet?.ozel || '',
+      efemera: uretSet?.efemera || '',
+      parca: uretSet?.parca || 0,
       usta: uretSet ? (await ayarOku()).usta : false,
     });
     if (uretSet && uretSet.hareketAdet > 0) {
@@ -608,7 +613,8 @@ export async function POST(req: Request) {
       return { ok: true, buf: await setVideoIste(girdi, videoSuresi()) };
     })().catch((e: any) => ({ ok: false, err: String(e.message || e).slice(0, 200) }));
 
-    const taxonomyId = await taxonomyPromise;
+    const kitMi = !!uretSet?.efemera;
+    const taxonomyId = (kitMi && (await kategoriBul([['Scrapbooking Ephemera'], ['Ephemera']]).catch(() => null))?.id) || (await taxonomyPromise);
     if (!taxonomyId) {
       throw new Error('Taxonomy alinamadi (' + catLabel + ')');
     }
@@ -620,14 +626,14 @@ export async function POST(req: Request) {
       description: seo.description,
       tags: seo.tags,
       taxonomyId,
-      ...(uretSet?.takim ? { price: TAKIM_FIYAT } : {}),
+      ...(uretSet?.takim ? { price: TAKIM_FIYAT } : kitMi ? { price: KIT_FIYAT } : {}),
       ...(shopKey === 'shop1' ? { shopSectionId: await taslakBolumu(seo.title, seo.tags) } : {}),
       materials: isLineArt
         ? ['digital file', 'ink', 'line art']
-        : ['digital file', finalHasPngSubfolder ? 'png' : 'jpg', 'watercolor'],
+        : kitMi ? ['digital file', 'pdf', 'jpg', 'printable paper'] : ['digital file', finalHasPngSubfolder ? 'png' : 'jpg', 'watercolor'],
       styles: isLineArt
         ? ['Minimalist', 'Whimsical']
-        : ['Whimsical', 'Cottagecore'],
+        : kitMi ? ['Victorian', 'Cottagecore'] : ['Whimsical', 'Cottagecore'],
     }, shopKey);
     log('[' + elapsed() + '] Draft olusturuldu: ' + listingId);
 

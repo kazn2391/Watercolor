@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { type Kesik, PEMBE, SIYAH, YESIL, kutu, sigdir, temizle, zeminTemiz, zeminiKes } from './kapak';
 import { webhookImza } from './uret-yetki';
 import { type Canli, type Nokta, HIZ, KARE, canliKare, canliKur, yakinKur } from './hareket';
+import { type KitVideoGirdi, kitVideo } from './efemera-video';
 import { B, FPS, type Ham, type Parca, kis, kodla, koy, parca, yum } from './video-arac';
 
 // =====================================================================
@@ -69,7 +70,7 @@ export const setVideoImzaDogru = (govde: string, t: string) => {
 };
 
 /** Videoyu ayri bir sunucu cagrisinda yaptirir: taslagi yavaslatmaz, bellegini doldurmaz. */
-export async function setVideoIste(g: SetVideoGirdi, sureMs: number): Promise<Buffer> {
+export async function setVideoIste(g: SetVideoGirdi | { kit: KitVideoGirdi }, sureMs: number): Promise<Buffer> {
   const govde = JSON.stringify(g);
   const r = await fetch(SITE + '/api/etsy/video', {
     method: 'POST', cache: 'no-store', body: govde, signal: AbortSignal.timeout(sureMs),
@@ -78,6 +79,9 @@ export async function setVideoIste(g: SetVideoGirdi, sureMs: number): Promise<Bu
   if (!r.ok) throw new Error(String((await r.json().catch(() => ({}))).error || 'sunucu ' + r.status));
   return Buffer.from(await r.arrayBuffer());
 }
+
+/** Imzali istekten gelen govde: efemera kiti ya da normal set. */
+export const videoYap = (g: any): Promise<Buffer> => (g.kit ? kitVideo(g.kit) : setVideoYap(g));
 
 // ---------------------------------------------------------------- cizim
 const svg = (ic: string, w = B, h = B) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + ic + '</svg>'));

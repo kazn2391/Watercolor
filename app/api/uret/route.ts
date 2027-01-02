@@ -5,7 +5,7 @@ import { krediOzeti } from '@/lib/harcama';
 import { extractFolderId } from '@/lib/drive-reader';
 import { yetkiHatasi } from '@/lib/uret-yetki';
 import {
-  CIZILEN,
+  kacResim,
   ayarOku,
   ayarYaz,
   konularOku,
@@ -14,6 +14,7 @@ import {
   takimKonu,
   denemeKonu,
   ozelKonu,
+  kitKonu,
   setAc,
   setCiz,
   setleriOku,
@@ -142,6 +143,14 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      case 'efemera_ekle': {
+        const k = kitKonu(String(g.id || ''));
+        const v = await konularOku();
+        if (v.konular.some((x) => x.efemera === k.efemera && (x.durum === 'bekliyor' || x.durum === 'onayli'))) return hata('Bu kit zaten aşağıda, listede duruyor');
+        await konularYaz({ tarih: v.tarih, konular: [k, ...v.konular] });
+        return NextResponse.json({ ok: true });
+      }
+
       case 'ozel_deneme': {
         const id = String(g.id || ''), setId = await setAc(denemeKonu(id), denemeResim(id).length);
         waitUntil(setCiz(setId));
@@ -153,7 +162,7 @@ export async function POST(req: Request) {
         const k = v.konular.find((x) => x.id === g.konuId);
         if (!k) return hata('Konu bulunamadi');
         const deneme = g.deneme === true;
-        const setId = await setAc(k, deneme ? 3 : CIZILEN);
+        const setId = await setAc(k, deneme ? 3 : kacResim(k));
         if (!deneme) {
           k.durum = 'uretildi';
           await konularYaz(v);
